@@ -3701,6 +3701,23 @@ class MacSideHandler(BaseHTTPRequestHandler):
         # Suppress the default access log: request lines can carry credentials.
         pass
 
+    def end_headers(self):
+        # Apply the restrictive headers to every response, including 304s and
+        # error pages. CSP is set per response because HTML, JSON, and images
+        # need different policies.
+        self.send_header(
+            "Permissions-Policy",
+            "camera=(), microphone=(), geolocation=(), usb=(), payment=()",
+        )
+        self.send_header("X-Frame-Options", "DENY")
+        self.send_header("Cross-Origin-Resource-Policy", "same-origin")
+        self.send_header("Cross-Origin-Opener-Policy", "same-origin")
+        if getattr(self.server, "tls_enabled", False):
+            self.send_header(
+                "Strict-Transport-Security", "max-age=31536000; includeSubDomains"
+            )
+        super().end_headers()
+
     def _log(self, message):
         print("[%s] %s" % (time.strftime("%H:%M:%S"), message), flush=True)
 
@@ -3718,6 +3735,7 @@ class MacSideHandler(BaseHTTPRequestHandler):
         self.send_header("Cache-Control", "no-store")
         self.send_header("X-Content-Type-Options", "nosniff")
         self.send_header("Referrer-Policy", "no-referrer")
+        self.send_header("Content-Security-Policy", "default-src 'none'; frame-ancestors 'none'")
         if close:
             self.send_header("Connection", "close")
             self.close_connection = True
@@ -3736,6 +3754,7 @@ class MacSideHandler(BaseHTTPRequestHandler):
         self.send_header("Cache-Control", "no-store")
         self.send_header("X-Content-Type-Options", "nosniff")
         self.send_header("Referrer-Policy", "no-referrer")
+        self.send_header("Content-Security-Policy", "default-src 'none'; frame-ancestors 'none'")
         self.end_headers()
         try:
             self.wfile.write(body)
@@ -3839,7 +3858,6 @@ class MacSideHandler(BaseHTTPRequestHandler):
         self.send_header("ETag", etag)
         self.send_header("Vary", "Accept-Encoding")
         self.send_header("X-Content-Type-Options", "nosniff")
-        self.send_header("X-Frame-Options", "DENY")
         self.send_header("Referrer-Policy", "no-referrer")
         # Firefox reports empty style="" attributes as CSP violations. Allow
         # only the hash of the empty string; no real inline styles are allowed.
