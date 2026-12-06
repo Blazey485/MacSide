@@ -108,6 +108,8 @@ if not STATE_DIR.is_absolute():
 TOKEN_FILE = STATE_DIR / "token"
 QR_PNG = STATE_DIR / "panel-qr.png"
 SHOT_FILE = STATE_DIR / "screenshot.png"
+SHOT_MARKER = STATE_DIR / "screenshot.path"
+SHOT_FILE_RE = re.compile(r"^screenshot(?:-[0-9a-f]{16,64})?\.png$")
 CUSTOM_APPS_FILE = STATE_DIR / "custom-apps.json"
 ACTIVITY_FILE = STATE_DIR / "activity.json"
 CLIPBOARD_FILE = STATE_DIR / "clipboard.json"
@@ -415,7 +417,7 @@ BLOCK_SECONDS = 60
 #       },
 #   }
 #
-# Placeholders usable inside cmd: {home}, {app}, and {ts} (timestamp).
+# Placeholders usable inside cmd: {home}, {app}, {state}, and {ts} (timestamp).
 # Add/remove actions here, then restart the server. The panel builds its tabs
 # and buttons from this dict automatically.
 # =============================================================================
@@ -770,7 +772,7 @@ ACTIONS = {
         "label": "Screenshot",
         "group": "System",
         "icon": "\U0001f4f8",
-        "cmd": ["/bin/zsh", "{app}/scripts/screenshot.sh"],
+        "cmd": ["/bin/zsh", "{app}/scripts/screenshot.sh", "{state}"],
         "show_output": False,
         "done": "Screenshot captured.",
     },
@@ -1156,6 +1158,7 @@ def format_cmd(cmd):
         str(part)
         .replace("{home}", home)
         .replace("{app}", app_dir)
+        .replace("{state}", str(STATE_DIR))
         .replace("{ts}", timestamp)
         for part in cmd
     ]
@@ -1617,16 +1620,50 @@ def write_qr_png(url):
     return None
 
 
-def screenshot_ready():
+def screenshot_path():
+    """Return the staged screenshot path, but only if it is one of ours.
+
+    The capture script writes a random filename and records it in a 0600
+    marker. Never trust the marker blindly: the file must be a regular,
+    non-symlink PNG inside the private state directory and owned by this user.
+    """
+    candidates = []
     try:
-        return SHOT_FILE.is_file() and SHOT_FILE.stat().st_size > 0
+        raw = SHOT_MARKER.read_text(encoding="utf-8").strip()
     except OSError:
-        return False
+        raw = ""
+    if raw:
+        candidates.append(Path(raw))
+    candidates.append(SHOT_FILE)
+    state_dir = STATE_DIR.resolve()
+    uid = os.getuid()
+    for path in candidates:
+        try:
+            if path.is_symlink() or not path.is_file():
+                continue
+            resolved = path.resolve()
+            if resolved.parent != state_dir:
+                continue
+            if not SHOT_FILE_RE.fullmatch(resolved.name):
+                continue
+            stat = resolved.stat()
+            if stat.st_uid != uid or stat.st_size <= 0:
+                continue
+            os.chmod(resolved, 0o600)
+            return resolved
+        except OSError:
+            continue
+    return None
+
+
+def screenshot_ready():
+    return screenshot_path() is not None
 
 
 def screenshot_copy_clipboard():
     """Put the staged PNG on the Mac clipboard. Fixed argv, no phone input."""
-    if not screenshot_ready():
+    shot = screenshot_path()
+    if shot is None:
         return {"ok": False, "message": "Capture a screenshot first."}
     cmd = [
         "/usr/bin/osascript",
@@ -1634,7 +1671,7 @@ def screenshot_copy_clipboard():
         "-e", "set p to item 1 of argv",
         "-e", "set the clipboard to (read (POSIX file p) as «class PNGf»)",
         "-e", "end run",
-        str(SHOT_FILE),
+        str(shot),
     ]
     try:
         proc = subprocess.run(
@@ -1658,7 +1695,8 @@ def screenshot_copy_clipboard():
 
 def screenshot_save_downloads():
     """Copy the staged PNG into ~/Downloads with a timestamped name."""
-    if not screenshot_ready():
+    shot = screenshot_path()
+    if shot is None:
         return {"ok": False, "message": "Capture a screenshot first."}
     folder = Path.home() / "Downloads"
     stamp = time.strftime("%Y%m%d-%H%M%S")
@@ -1671,7 +1709,7 @@ def screenshot_save_downloads():
         suffix += 1
     try:
         folder.mkdir(mode=0o700, parents=True, exist_ok=True)
-        shutil.copy2(str(SHOT_FILE), str(target))
+        shutil.copy2(str(shot), str(target))
         os.chmod(target, 0o600)
     except OSError as exc:
         log_detail("could not save screenshot to Downloads: %s" % exc)
@@ -1685,10 +1723,13 @@ def screenshot_save_downloads():
 
 
 def screenshot_delete():
-    if not screenshot_ready():
+    shot = screenshot_path()
+    if shot is None:
         return {"ok": True, "message": "There is no saved screenshot to delete."}
     try:
-        SHOT_FILE.unlink()
+        shot.unlink()
+        if SHOT_MARKER.exists():
+            SHOT_MARKER.unlink()
     except OSError as exc:
         log_detail("could not delete the screenshot: %s" % exc)
         return {"ok": False, "message": "Could not delete the screenshot."}
@@ -4091,13 +4132,14 @@ class MacSideHandler(BaseHTTPRequestHandler):
         if path == "/screenshot/image":
             if not self._require_admin():
                 return
-            if not screenshot_ready():
+            shot = screenshot_path()
+            if shot is None:
                 self._send_json(
                     404, {"ok": False, "message": "Capture a screenshot first."}
                 )
                 return
             try:
-                body = SHOT_FILE.read_bytes()
+                body = shot.read_bytes()
             except OSError:
                 self._send_json(
                     500, {"ok": False, "message": "Could not read the screenshot."}
