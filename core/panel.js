@@ -1065,6 +1065,7 @@
 		pendingList: $("#pendingList"),
 		approvedList: $("#approvedList"),
 		devicesRefresh: $("#devicesRefresh"),
+		devicesRevokeAll: $("#devicesRevokeAll"),
 		devicesClose: $("#devicesClose"),
 		modal: $("#modal"),
 		mTitle: $("#mTitle"),
@@ -2339,8 +2340,23 @@
 			var when = item.at
 				? new Date(item.at * 1000).toLocaleDateString()
 				: "";
-			meta.textContent =
-				item.masked + (when ? " · " + when : "");
+			var parts = [item.masked];
+			if (when) {
+				parts.push("added " + when);
+			}
+			if (item.last_seen && item.last_seen !== item.at) {
+				parts.push(
+					"last seen " +
+						new Date(item.last_seen * 1000).toLocaleDateString()
+				);
+			}
+			if (item.expires_at) {
+				parts.push(
+					"expires " +
+						new Date(item.expires_at * 1000).toLocaleDateString()
+				);
+			}
+			meta.textContent = parts.join(" · ");
 			info.appendChild(name);
 			info.appendChild(meta);
 			row.appendChild(info);
@@ -6292,6 +6308,31 @@
 		els.devicesModal.hidden = true;
 	});
 	els.devicesRefresh.addEventListener("click", loadDevices);
+	els.devicesRevokeAll.addEventListener("click", async function () {
+		var confirmed = await openDialog({
+			title: "Revoke all devices",
+			message:
+				"Every pending request and approved phone will be disconnected. Each phone must pair again with a fresh QR code.",
+			ok: "Revoke all",
+			danger: true
+		});
+		if (!confirmed) {
+			return;
+		}
+		els.devicesMsg.textContent = "Working...";
+		els.devicesMsg.className = "apps-msg";
+		try {
+			var data = await api("/devices/revoke-all", { method: "POST" });
+			els.devicesMsg.textContent =
+				data.message || "All devices revoked.";
+			els.devicesMsg.className = "apps-msg ok";
+			await loadDevices();
+		} catch (err) {
+			els.devicesMsg.textContent =
+				err.message || "Could not revoke the devices.";
+			els.devicesMsg.className = "apps-msg err";
+		}
+	});
 	els.devicesModal.addEventListener(
 		"click",
 		function (event) {

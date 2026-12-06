@@ -145,6 +145,13 @@ PAIR_WINDOW = 60
 PAIR_CODE_TTL = 600
 PAIR_CODE_PREFIX = "p_"
 PAIR_CODE_FILE = STATE_DIR / "pair-code"
+# Optional: revoke approved devices that have not been seen for this many
+# days. 0 (the default) disables expiry; set MACSIDE_DEVICE_TTL_DAYS to opt in.
+try:
+    DEVICE_TTL_DAYS = max(0, int(os.environ.get("MACSIDE_DEVICE_TTL_DAYS", "0") or "0"))
+except ValueError:
+    DEVICE_TTL_DAYS = 0
+DEVICE_TTL_SECONDS = DEVICE_TTL_DAYS * 86400
 
 APP_SEARCH_DIRS = (
     Path("/Applications"),
@@ -2382,6 +2389,21 @@ def normalize_layout(data, known_names):
     return result
 
 
+def device_expired(entry, now=None):
+    """True when an optional device lifetime has run out."""
+    if DEVICE_TTL_SECONDS <= 0:
+        return False
+    if not isinstance(entry, dict):
+        return False
+    if now is None:
+        now = int(time.time())
+    try:
+        seen = int(entry.get("last_seen") or entry.get("at") or 0)
+    except (TypeError, ValueError):
+        seen = 0
+    return seen > 0 and now - seen > DEVICE_TTL_SECONDS
+
+
 def load_devices():
     """Load paired devices. Bad entries are skipped, never fatal."""
     data = {"pending": {}, "approved": {}}
@@ -2393,6 +2415,7 @@ def load_devices():
         return data
     if not isinstance(loaded, dict):
         return data
+    now = int(time.time())
     for bucket in ("pending", "approved"):
         values = loaded.get(bucket)
         if not isinstance(values, dict):
@@ -2411,7 +2434,14 @@ def load_devices():
                 at = int(entry.get("at", 0))
             except (TypeError, ValueError):
                 at = 0
-            data[bucket][secret] = {"name": name, "at": at}
+            try:
+                last_seen = int(entry.get("last_seen") or at)
+            except (TypeError, ValueError):
+                last_seen = at
+            clean = {"name": name, "at": at, "last_seen": last_seen}
+            if device_expired(clean, now):
+                continue
+            data[bucket][secret] = clean
     return data
 
 
@@ -3413,7 +3443,21 @@ class MacSideServer(ThreadingHTTPServer):
 
     def device_status(self, secret):
         with self._devices_lock:
-            return self._device_status_unlocked(secret)
+            bucket, known = self._match_device_unlocked(secret)
+            if bucket and device_expired(self.devices[bucket].get(known)):
+                self.devices[bucket].pop(known, None)
+                save_devices(self.devices)
+                return "unknown"
+            if bucket == "approved" and known:
+                entry = self.devices["approved"][known]
+                now = int(time.time())
+                entry["last_seen"] = now
+                # Do not rewrite devices.json on every request; an hourly
+                # refresh is enough to keep the optional expiry accurate.
+                if now - int(entry.get("saved_seen") or 0) > 3600:
+                    entry["saved_seen"] = now
+                    save_devices(self.devices)
+            return bucket or "unknown"
 
     def device_name(self, secret):
         with self._devices_lock:
@@ -3639,6 +3683,7 @@ class MacSideServer(ThreadingHTTPServer):
             entry = {
                 "name": name,
                 "at": int(time.time()),
+                "last_seen": int(time.time()),
             }
             bucket = "approved" if auto_approve else "pending"
             self.devices[bucket][secret] = entry
@@ -3681,6 +3726,13 @@ class MacSideServer(ThreadingHTTPServer):
                         "masked": mask_secret(secret),
                         "name": entry.get("name", ""),
                         "at": entry.get("at", 0),
+                        "last_seen": entry.get("last_seen", entry.get("at", 0)),
+                        "expires_at": (
+                            int(entry.get("last_seen") or entry.get("at") or 0)
+                            + DEVICE_TTL_SECONDS
+                            if DEVICE_TTL_SECONDS > 0
+                            else 0
+                        ),
                     }
                     for secret, entry in bucket.items()
                 ]
@@ -3689,6 +3741,15 @@ class MacSideServer(ThreadingHTTPServer):
         pending.sort(key=lambda item: item["at"])
         approved.sort(key=lambda item: item["at"])
         return pending, approved
+
+    def revoke_all_devices(self):
+        """Remove every pending and approved device. Returns the count."""
+        with self._devices_lock:
+            count = len(self.devices["pending"]) + len(self.devices["approved"])
+            self.devices["pending"].clear()
+            self.devices["approved"].clear()
+            save_devices(self.devices)
+        return count
 
     def pair_limited(self, ip):
         now = time.monotonic()
@@ -4439,6 +4500,7 @@ class MacSideHandler(BaseHTTPRequestHandler):
         is_transfer = path in ("/transfer", "/transfer/clear")
         is_ping = path == "/ping-phone"
         is_pair_admin = path in ("/pair/approve", "/pair/deny", "/pair/revoke")
+        is_revoke_all = path == "/devices/revoke-all"
         if (
             not is_action
             and not is_scene
@@ -4459,6 +4521,7 @@ class MacSideHandler(BaseHTTPRequestHandler):
             and not is_ping
             and path != "/pair/request"
             and not is_pair_admin
+            and not is_revoke_all
         ):
             self._send_json(
                 404, {"ok": False, "message": "Not found."}, close=True
@@ -4513,6 +4576,23 @@ class MacSideHandler(BaseHTTPRequestHandler):
             if not self._require_admin():
                 return
             self._pair_admin(path, raw)
+            return
+
+        if is_revoke_all:
+            if not self._require_admin():
+                return
+            count = self.server.revoke_all_devices()
+            self._log(
+                "%s revoked all %d paired device(s)" % (self._client_ip(), count)
+            )
+            self._send_json(
+                200,
+                {
+                    "ok": True,
+                    "count": count,
+                    "message": "Revoked %d device(s)." % count,
+                },
+            )
             return
 
         if is_ping:
