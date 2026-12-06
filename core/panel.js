@@ -5833,8 +5833,14 @@
 					return;
 				}
 				if (data.output) {
+					var outputMessage = "";
+					if (action.name === "clipboard_get") {
+						outputMessage =
+							"This is the raw Mac clipboard. It can contain passwords, 2FA codes, or private text. The activity log records which device read it.";
+					}
 					openDialog({
 						title: action.label,
+						message: outputMessage,
 						output: data.output,
 						ok: "Done",
 						cancel: false
