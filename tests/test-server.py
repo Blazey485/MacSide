@@ -262,9 +262,20 @@ for value, expected in (
           server.is_website(value) is expected)
 
 # ---------------------------------------------------------------------------
-# 5. Ping phone
+# 5. Short-lived QR pairing code
 # ---------------------------------------------------------------------------
-print("5. ping phone")
+print("5. pairing code")
+code = server.current_pair_code()
+check("pairing code has the p_ prefix", code.startswith("p_"), "%r" % code)
+check("fresh pairing code is valid", server.pair_code_ok(code))
+check("an invented pairing code is rejected", not server.pair_code_ok("p_bogus"))
+server._pair_code["expires"] = time.time() - 1
+check("expired pairing code is rejected", not server.pair_code_ok(code))
+
+# ---------------------------------------------------------------------------
+# 6. Ping phone
+# ---------------------------------------------------------------------------
+print("6. ping phone")
 before = server.phone_ping_state()["id"]
 sent = server.send_phone_ping("hello")
 state = server.phone_ping_state()

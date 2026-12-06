@@ -139,6 +139,12 @@ DEVICE_SECRET_RE = re.compile(r"^[0-9a-f]{32,64}$")
 MAX_DEVICE_NAME_CHARS = 40
 PAIR_LIMIT = 5
 PAIR_WINDOW = 60
+# The QR carries a short-lived pairing code, never the master token. It only
+# proves that the scanning phone saw a fresh QR; the Mac still approves every
+# request. A code that leaks from a screenshot stops working after this window.
+PAIR_CODE_TTL = 600
+PAIR_CODE_PREFIX = "p_"
+PAIR_CODE_FILE = STATE_DIR / "pair-code"
 
 APP_SEARCH_DIRS = (
     Path("/Applications"),
@@ -2425,6 +2431,51 @@ def save_devices(data):
 def mask_secret(secret):
     """Short display form; never print a full device secret to the terminal."""
     return "%s...%s" % (secret[:4], secret[-4:])
+
+
+_pair_code_lock = threading.Lock()
+_pair_code = {"value": "", "expires": 0.0}
+
+
+def current_pair_code():
+    """Return the current short-lived QR code, rotating it when expired."""
+    now = time.time()
+    with _pair_code_lock:
+        if _pair_code["value"] and now < _pair_code["expires"]:
+            return _pair_code["value"]
+        value = PAIR_CODE_PREFIX + secrets.token_urlsafe(24)
+        _pair_code["value"] = value
+        _pair_code["expires"] = now + PAIR_CODE_TTL
+        try:
+            STATE_DIR.mkdir(mode=0o700, parents=True, exist_ok=True)
+            try:
+                os.chmod(STATE_DIR, 0o700)
+            except OSError:
+                pass
+            tmp = PAIR_CODE_FILE.with_suffix(".tmp")
+            tmp.write_text(value + "\n", encoding="utf-8")
+            os.chmod(tmp, 0o600)
+            os.replace(tmp, PAIR_CODE_FILE)
+        except OSError:
+            pass
+        return value
+
+
+def pair_code_ok(value):
+    """Constant-time check for an unexpired QR pairing code."""
+    if not isinstance(value, str) or not value.startswith(PAIR_CODE_PREFIX):
+        return False
+    now = time.time()
+    with _pair_code_lock:
+        candidate = _pair_code["value"]
+        expires = _pair_code["expires"]
+    if not candidate or now >= expires:
+        return False
+    return hmac.compare_digest(value.encode("utf-8"), candidate.encode("utf-8"))
+
+
+def is_pair_code(value):
+    return isinstance(value, str) and value.startswith(PAIR_CODE_PREFIX)
 
 
 def notify_pair_request(name, secret):
@@ -4797,8 +4848,23 @@ class MacSideHandler(BaseHTTPRequestHandler):
 
         supplied = self._supplied_token()
         # Always require Mac approval first (Pending), even when the request
-        # came from the QR/setup link that includes the master token.
-        via_qr = bool(supplied) and hmac.compare_digest(supplied, self.server.token)
+        # came from the QR/setup link. The QR carries a short-lived pairing
+        # code, not the master token, so a stale screenshot cannot be reused.
+        via_qr = False
+        if supplied:
+            if is_pair_code(supplied):
+                if not pair_code_ok(supplied):
+                    self._send_json(
+                        403,
+                        {
+                            "ok": False,
+                            "message": "This QR code expired. Refresh the QR on the Mac and scan again.",
+                        },
+                    )
+                    return
+                via_qr = True
+            elif hmac.compare_digest(supplied, self.server.token):
+                via_qr = True
         status, created = self.server.pair_request(secret, name, auto_approve=False)
         if created:
             self._log(
@@ -5584,7 +5650,7 @@ def main():
             "  python3 core/server.py --new-token\n"
             "  python3 core/server.py --print-token\n"
             "  python3 core/server.py --allow-ip 192.168.0.123\n"
-            "  python3 core/server.py --print-qr      print the setup QR (contains the token)\n"
+            "  python3 core/server.py --print-qr      print the setup QR (short-lived pairing code)\n"
             "  python3 core/server.py --host 127.0.0.1 --port 47830"
         ),
         formatter_class=argparse.RawDescriptionHelpFormatter,
@@ -5630,7 +5696,7 @@ def main():
     parser.add_argument(
         "--print-qr",
         action="store_true",
-        help="print the terminal QR code; it encodes the full setup token",
+        help="print the terminal QR code; it encodes a short-lived pairing code",
     )
     parser.add_argument(
         "--allow-terminal",
@@ -5725,11 +5791,12 @@ def main():
         except ValueError:
             pass
 
-    # Put the bootstrap token in the URL fragment: browsers never send it in
-    # the request, so it cannot appear in server logs or proxies. Only the QR
-    # image needs the real URL; everything printed is redacted.
-    url = "http://%s:%d/#t=%s" % (advertise, args.port, token)
-    display_url = url.split("#t=", 1)[0] + "#t=<redacted>"
+    # Put the short-lived pairing code in the URL fragment: browsers never
+    # send it in the request, so it cannot appear in server logs or proxies.
+    # The master token never goes into the QR or the printed URL.
+    pair_code = current_pair_code()
+    url = "http://%s:%d/#p=%s" % (advertise, args.port, pair_code)
+    display_url = url.split("#p=", 1)[0] + "#p=<redacted>"
 
     # Key generation is the slow part of startup (~0.5 s of openssl), and only
     # the serving path needs it: --help and --print-token return before this.
@@ -5820,6 +5887,10 @@ def main():
         try:
             server.flush_snapshot_backup()
         except Exception:
+            pass
+        try:
+            PAIR_CODE_FILE.unlink()
+        except OSError:
             pass
         server.server_close()
     return 0

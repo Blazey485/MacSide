@@ -1567,7 +1567,7 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
     env[@"MACSIDE_STATE_DIR"] = [self statePath];
     // Fail closed: the bundled server must never print the raw token, setup
     // URL, or ASCII QR into the log view. The app still builds its own QR
-    // from #t=<token>, and redacts the log as a second layer.
+    // from the short-lived #p= pairing code, and redacts the log as a second layer.
     env[@"MACSIDE_QUIET"] = @"1";
     return env;
 }
@@ -2241,6 +2241,14 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
     return token.length ? token : nil;
 }
 
+// The server writes a short-lived QR code. It is not the master token: it
+// only proves the phone saw a fresh QR, and the Mac still approves the request.
+- (NSString *)pairCodeFromFile {
+    NSString *path = [[self statePath] stringByAppendingPathComponent:@"pair-code"];
+    NSString *code = [self trim:[NSString stringWithContentsOfFile:path encoding:NSUTF8StringEncoding error:nil]];
+    return [code hasPrefix:@"p_"] ? code : nil;
+}
+
 - (NSString *)token {
     NSString *token = [self tokenFromFile];
     if (token) {
@@ -2288,12 +2296,18 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
 // The visible URL fields never expose the token until Reveal is pressed. The
 // QR code and the Copy action still use the real URL.
 - (NSString *)maskedSetupURL:(NSString *)url {
-    NSRange marker = [url rangeOfString:@"#t="];
-    if (marker.location == NSNotFound || self.tokenVisible) {
+    if (self.tokenVisible) {
         return url;
     }
-    NSRange fragment = NSMakeRange(NSMaxRange(marker), url.length - NSMaxRange(marker));
-    return [url stringByReplacingCharactersInRange:fragment withString:@"••••••••"];
+    for (NSString *marker in @[@"#t=", @"#p="]) {
+        NSRange found = [url rangeOfString:marker];
+        if (found.location == NSNotFound) {
+            continue;
+        }
+        NSRange fragment = NSMakeRange(NSMaxRange(found), url.length - NSMaxRange(found));
+        return [url stringByReplacingCharactersInRange:fragment withString:@"••••••••"];
+    }
+    return url;
 }
 
 - (void)updateSetupURLFields {
@@ -2313,7 +2327,10 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
     NSString *port = [self currentPortValue];
     self.currentHost = host;
     self.currentPort = port;
-    NSString *url = [NSString stringWithFormat:@"http://%@:%@/#t=%@", host, port, token];
+    NSString *pairCode = [self pairCodeFromFile];
+    NSString *url = pairCode.length
+        ? [NSString stringWithFormat:@"http://%@:%@/#p=%@", host, port, pairCode]
+        : [NSString stringWithFormat:@"http://%@:%@/", host, port];
     BOOL connectionChanged = ![url isEqualToString:self.lastConnectionURL];
     if (connectionChanged) {
         self.lastConnectionURL = url;
@@ -4140,11 +4157,11 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
                                                    withString:@"#t=••••••••"];
         result = [result stringByReplacingOccurrencesOfString:token withString:@"[redacted token]"];
     }
-    NSRegularExpression *fragment = [NSRegularExpression regularExpressionWithPattern:@"#t=[A-Za-z0-9._~+/-]+"
+    NSRegularExpression *fragment = [NSRegularExpression regularExpressionWithPattern:@"#[tp]=[A-Za-z0-9._~+/-]+"
                                                                              options:0 error:nil];
     result = [fragment stringByReplacingMatchesInString:result options:0
                                                  range:NSMakeRange(0, result.length)
-                                          withTemplate:@"#t=••••••••"];
+                                          withTemplate:@"#p=••••••••"];
     return result;
 }
 

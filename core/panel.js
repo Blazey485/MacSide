@@ -1225,13 +1225,14 @@
 
 	function tokenFromUrl() {
 		var url = new URL(window.location.href);
-		// Only the #t= fragment is trusted. A ?t= query string would put the
-		// master token in the HTTP request and in server/proxy logs.
-		var match = /^#t=([^&]+)/.exec(url.hash || "");
+		// Only the fragment is trusted. A query string would put the pairing
+		// code or token in the HTTP request and in server/proxy logs. #p= is
+		// the short-lived QR pairing code; #t= is kept for older QR images.
+		var match = /^#([pt])=([^&]+)/.exec(url.hash || "");
 		if (!match) {
 			return "";
 		}
-		var value = decodeURIComponent(match[1]);
+		var value = decodeURIComponent(match[2]);
 		url.hash = "";
 		try {
 			history.replaceState(null, "", url.pathname + url.search);
@@ -2424,9 +2425,10 @@
 	}
 
 	async function startQrPairing(masterToken) {
-		// The QR carries the master token, but it is only used to prove the
-		// scan and to send this pairing request. The Mac still has to approve
-		// it, and the phone keeps only its own device secret afterwards.
+		// The QR carries a short-lived pairing code (or, for older QR images,
+		// the master token). It is only used to prove the scan and to send
+		// this pairing request. The Mac still has to approve it, and the
+		// phone keeps only its own device secret afterwards.
 		var secret = getDeviceSecret();
 		var name = suggestedDeviceName();
 		saveDeviceName(name);
