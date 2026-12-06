@@ -1,0 +1,53 @@
+# Created by @Blazey485 — MacSide · https://github.com/Blazey485/MacSide
+# SPDX-License-Identifier: MIT
+name: Security checks
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  schedule:
+    # Catch dependency and platform drift even when the code is unchanged.
+    - cron: "0 6 * * 1"
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: macos-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Install lint tooling
+        run: npm install --no-audit --no-fund
+
+      - name: Lint the web panel
+        run: npm run lint
+
+      - name: Python and shell syntax
+        run: |
+          python3 -m compileall -q core
+          for file in scripts/*.sh; do
+            /bin/zsh -n "$file"
+          done
+
+      - name: Server security and behaviour tests
+        run: python3 tests/test-server.py
+
+      - name: Crypto tests
+        run: python3 tests/test-crypto.py
+
+      - name: Reject committed secrets and private keys
+        run: |
+          if grep -rInE --exclude-dir=.git --exclude-dir=node_modules \
+              --exclude-dir=.state --exclude=security.yml \
+              'BEGIN (RSA |EC |OPENSSH )?PRIVATE KEY|github_pat_|ghp_[A-Za-z0-9]{20,}' .; then
+            echo "::error::A secret or private key looks committed."
+            exit 1
+          fi
