@@ -35,6 +35,7 @@ import shlex
 import signal
 import shutil
 import socket
+import ssl
 import subprocess
 import sys
 import threading
@@ -3549,6 +3550,7 @@ class MacSideServer(ThreadingHTTPServer):
     ):
         self.token = token
         self.allow_terminal = bool(allow_terminal)
+        self.tls_enabled = False
         ensure_script_approvals()
         base_actions = dict(base_actions)
         base_actions.update(load_custom_scripts())
@@ -6060,6 +6062,14 @@ def main():
         action="store_true",
         help="enable the phone's Run in Terminal button (master token only)",
     )
+    parser.add_argument(
+        "--tls-cert",
+        help="PEM certificate for HTTPS (also MACSIDE_TLS_CERT); advanced/CLI use",
+    )
+    parser.add_argument(
+        "--tls-key",
+        help="PEM private key that matches --tls-cert (also MACSIDE_TLS_KEY)",
+    )
     args = parser.parse_args()
 
     # The native app sets MACSIDE_STATE_DIR and shows all stdout in its log
@@ -6081,6 +6091,13 @@ def main():
         in ("1", "true", "yes")
         or TERMINAL_FLAG.exists()
     )
+
+    tls_cert = (args.tls_cert or os.environ.get("MACSIDE_TLS_CERT", "")).strip()
+    tls_key = (args.tls_key or os.environ.get("MACSIDE_TLS_KEY", "")).strip()
+    if bool(tls_cert) != bool(tls_key):
+        parser.error("--tls-cert and --tls-key must be used together.")
+    tls_enabled = bool(tls_cert and tls_key)
+    scheme = "https" if tls_enabled else "http"
 
     allowed_ips = set()
     for raw in args.allow_ip or []:
@@ -6152,7 +6169,7 @@ def main():
     # send it in the request, so it cannot appear in server logs or proxies.
     # The master token never goes into the QR or the printed URL.
     pair_code = current_pair_code()
-    url = "http://%s:%d/#p=%s" % (advertise, args.port, pair_code)
+    url = "%s://%s:%d/#p=%s" % (scheme, advertise, args.port, pair_code)
     display_url = url.split("#p=", 1)[0] + "#p=<redacted>"
 
     # Key generation is the slow part of startup (~0.5 s of openssl), and only
@@ -6184,6 +6201,18 @@ def main():
             )
         return 1
 
+    if tls_enabled:
+        try:
+            context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+            context.minimum_version = ssl.TLSVersion.TLSv1_2
+            context.load_cert_chain(certfile=tls_cert, keyfile=tls_key)
+            server.socket = context.wrap_socket(server.socket, server_side=True)
+            server.tls_enabled = True
+        except (OSError, ssl.SSLError) as exc:
+            print("Could not enable HTTPS: %s" % exc, file=sys.stderr)
+            server.server_close()
+            return 2
+
     print()
     print("  MacSide is running")
     print("  --------------------")
@@ -6200,6 +6229,8 @@ def main():
         print("  Allowed: %s" % ", ".join(sorted(allowed_ips)))
     if allow_terminal:
         print("  Terminal: ENABLED for the master token (Run in Terminal button).")
+    if tls_enabled:
+        print("  TLS:      ENABLED (HTTPS with your certificate).")
 
     if host == "0.0.0.0":
         print("  WARNING: listening on every interface. Trusted LAN only.")
