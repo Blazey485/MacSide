@@ -26,7 +26,10 @@ python3 core/server.py --new-token           # rotate token, then start
 python3 core/server.py --print-token         # print token, then exit; startup hides it
 python3 core/server.py --token <TOKEN>       # testing only; history risk
 python3 core/server.py --allow-ip <IP>[,<IP>]  # repeatable; IPv4 only
+python3 core/server.py --allow-terminal      # master-token-only remote shell
+python3 core/server.py --tls-cert cert.pem --tls-key key.pem  # HTTPS
 MACSIDE_TOKEN=<TOKEN> python3 core/server.py
+MACSIDE_DEVICE_TTL_DAYS=30 python3 core/server.py  # expire unused phones
 ```
 
 ## Launch scripts

@@ -28,7 +28,9 @@ firewall and local-network settings.
 
 - **Bluetooth** — used with `blueutil`.
 
-- **Audio output switching** — uses `switchaudio-osx`.
+- **Audio output switching** — uses `switchaudio-osx` from the fixed Homebrew
+  path. MacSide refuses a binary that is a symlink outside Homebrew, not owned by
+  you or root, or writable by another user.
 
 - **QR image files** — optional, uses `qrencode`.
 

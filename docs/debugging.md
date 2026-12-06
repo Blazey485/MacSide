@@ -45,7 +45,7 @@ Stop the other process or pick a different port in the app (**Server** tab) or v
 
 ## `401` / device stuck / need to re-pair
 
-- **401**: rescan the QR or copy a fresh setup URL from the app (**Server** tab). Tokens in `#t=...` must be current.
+- **401**: rescan the QR or copy a fresh setup URL from the app (**Server** tab). A `#p=` pairing code expires after 10 minutes; older `#t=...` links must still carry the current token.
 - Scanning the QR sends a pairing request automatically. If the Mac was not running, open **Devices** and **Approve** the pending row.
 - If no approval prompt appeared, check that **MacSide.app** is running, then open **Devices** and approve the pending row.
 - If you revoked access, the phone must request access again.
@@ -54,7 +54,7 @@ Stop the other process or pick a different port in the app (**Server** tab) or v
 ## `403` / “not allowed”
 
 - Device is pending approval, removed, or not trusted — check **Devices**.
-- Some actions require the **master token** (admin): e.g. Unlock, Sleep, Restart, Shut down, Empty Trash, Screenshot, Read clipboard, script management. Normal approved devices can still run most whitelisted buttons.
+- Some actions require the **master token** (admin): e.g. Unlock, Sleep, Restart, Shut down, Empty Trash, Screenshot, Read clipboard, Terminal, Backup restore, and script management. Normal approved devices can still run most whitelisted buttons.
 
 ## `429` / rate limited
 

@@ -79,14 +79,14 @@ Open **`MacSide.app`** from Applications. It lives in the **menu bar** — there
 | Tab | What it does |
 |---|---|
 | 🖥️ **Server** | Change port, start/stop the server, reveal the token, view scrubbed logs. |
-| 📱 **Devices** | Approve pending phones; select a device and press **Remove device** to revoke access. **Launch at login** is an opt-in switch that asks for confirmation. |
+| 📱 **Devices** | Approve pending phones; select a device and press **Remove device** to revoke access, or **Revoke all** to disconnect every phone. Set `MACSIDE_DEVICE_TTL_DAYS` to expire unused approvals. **Launch at login** is an opt-in switch that asks for confirmation. |
 | 🔄 **Updates** | Check/install updates or enable automatic checks. Token and device approvals are preserved. |
 | 🧰 **Helpers** | Install optional Homebrew addons from the bundled `Brewfile` or uninstall them. |
 | 🛡️ **Permissions** | Request or re-check Screen Recording, Accessibility, Automation, Bluetooth, and Location Services; reset prompts; and open Privacy & Security. |
 | 🎨 **Themes** | Pick a color for the Mac app window and a starting color for new phones. |
 | 📶 **Wi-Fi** | Mark trusted networks, including the current network, and enable auto-start. Joining a trusted network starts the server, opens the control center, and shows a notification. Stop keeps the server stopped until you leave and rejoin that network. The popover can forget a safe network and show status. |
 
-In the **Server** tab, the QR code is shown and **Reveal** reveals the master token; the setup URL and server log hide it until then. **Copy URL** and **Copy token** ask for confirmation first.
+In the **Server** tab, the QR code is shown and **Reveal** reveals the master token; the setup URL and server log hide it until then. The QR carries a short-lived pairing code, not the master token, so a screenshot of the QR stops working after 10 minutes. **Copy URL** and **Copy token** ask for confirmation first.
 
 </details>
 
@@ -114,13 +114,16 @@ You can also use **Install addons** in the app's **Helpers** tab or double-click
 
 1. Join the **same Wi-Fi/LAN** as the Mac.
 2. Scan the QR in MacSide, or open the copied `http://...` address.
-3. The link uses `#t=<token>`; old `?t=<token>` links are no longer accepted.
+3. The link uses `#p=<short-lived pairing code>`. Old `#t=<token>` links still
+   work, but `?t=` / `?p=` query strings are not accepted.
 4. The phone sends a pairing request automatically. On the Mac, approve the
    prompt (or open **Devices**, select the pending request, and press
    **Approve device**). The phone opens by itself.
 
 > [!WARNING]
-> Keep the QR code, address, and token private. Anyone on the trusted LAN with that link can control the Mac.
+> Keep the QR code, address, and master token private. A pairing link only creates
+> a request that you must approve, but anyone who can approve devices on the Mac
+> can grant LAN access.
 
 For a home-screen shortcut: iPhone Safari → **Share → Add to Home Screen**; Android Chrome → **⋮ → Install app**.
 
@@ -130,10 +133,13 @@ For a home-screen shortcut: iPhone Safari → **Share → Add to Home Screen**; 
 
 ## 🔐 Security notes
 
-- The phone encrypts the token and secret inputs (Unlock password, typed commands) with **RSA-OAEP-SHA256 (MGF1-SHA256)**. If encryption is unavailable, the panel stops instead of sending cleartext.
+- The phone encrypts the token and secret inputs (Unlock password, typed commands) with **RSA-OAEP-SHA256 (MGF1-SHA256)**. If encryption is unavailable, the panel stops instead of sending cleartext. The panel has a BigInt fallback for plain HTTP, where WebCrypto is restricted.
 - The native Mac app encrypts admin calls. The server refuses to start if it cannot generate its RSA key.
-- Plain Bearer auth is only allowed with `X-MacSide-CLI: 1` or from loopback — no silent fallback.
-- **Saving/deleting scripts** and **Unlock / Sleep / Restart / Shut down / Empty trash / Screenshot / Read clipboard** require the master token (admin). Listing scripts needs only normal auth. Approved phones can still run normal whitelisted buttons; scenes cannot chain admin-only actions.
+- Plain Bearer auth is only allowed with `X-MacSide-CLI: 1` **and** a request from the Mac itself — no silent fallback over the LAN.
+- **Saving/deleting scripts** and **Unlock / Sleep / Restart / Shut down / Empty trash / Screenshot / Read clipboard / Terminal / Backup** require the master token (admin). Approved phones can still run normal whitelisted buttons; scenes cannot chain admin-only actions.
+- Scripts are validated on save (matching shebang, Python syntax) and pinned by SHA-256. A file edited outside MacSide must be approved before it becomes a button.
+- Backups are signed with a private HMAC key; importing an unsigned or edited backup is refused.
+- HTTPS is optional with `--tls-cert` / `--tls-key` or a TLS reverse proxy. Use it if the LAN is not fully trusted.
 - Releases are unsigned community builds; verify with `SHA256SUMS`. In-app auto-updates verify signature/notarization only when `MACSIDE_TEAM_ID` is configured.
 
 ---

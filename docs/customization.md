@@ -28,7 +28,8 @@ remove an app from the same screen. Unknown or uninstalled apps fail.
 Open **⋯ → Manage scripts** on the phone, or drop files in `~/.macside/scripts/`
 on the Mac. Both `.sh` and `.py` files work.
 
-Valid files become `script_*` actions.
+Valid files become `script_*` actions after you approve them. A newly dropped or
+edited file is listed with **Approve** instead of running automatically.
 
 Scripts reload when the panel reloads, and on `/actions` and `/action`. You can
 also use **Refresh scripts**, or save and delete from the phone.
@@ -72,6 +73,11 @@ timeout from 1 to 300 seconds (default 60) and turn confirmation on or off.
 
 - A `.sh` file does not need to be executable.
 
+- On save the shebang must match the extension, and Python is syntax-checked.
+
+- A SHA-256 hash of the content is pinned. Editing the file outside MacSide stops
+  it from running until you approve the new hash again.
+
 - There is no shell interpolation, and **no phone input is passed to scripts**.
 
 ### Script metadata
@@ -104,9 +110,9 @@ hidden until Terminal access is enabled on the Mac.
 
 - **Saved scripts** from Settings → Scripts appear as a list.
 
-  Any approved phone can tap **Run** to open a visible terminal on the Mac and
-  run that saved script as your macOS user. Managing the list needs the master
-  token.
+  With the master token you can tap **Run** to open a visible terminal on the Mac
+  and run that saved script as your macOS user. The whole Terminal panel is
+  admin-only; an ordinary approved phone does not see it.
 
 - **Open blank Terminal** opens a blank terminal window or tab.
 
@@ -121,7 +127,7 @@ hidden until Terminal access is enabled on the Mac.
 
   The command stays in the box after it runs. **Save command as script** (master
   token) can turn it into a reusable saved script: give it a name and it appears
-  under Saved scripts for any approved phone.
+  under Saved scripts for the master token.
 
   The **Run** button sits on the right, beside **Open blank Terminal**.
 

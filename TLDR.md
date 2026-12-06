@@ -90,7 +90,8 @@ stops the server.
 The full window has:
 
 - **Devices** — approve pending phones; select a device and press **Remove
-  device** to revoke access.
+  device** to revoke access, or **Revoke all** to disconnect every phone. Set
+  `MACSIDE_DEVICE_TTL_DAYS` to expire unused approvals.
 - **Updates** — **Check for updates**, install when offered, or enable
   automatic checks at launch. Token and device approvals are preserved. Updates
   verify the code signature and notarization with the expected Team ID
@@ -110,7 +111,8 @@ The full window has:
   center forward, and posts a **Trusted Wi-Fi detected** notification; pressing
   Stop keeps it stopped until you leave and rejoin. The popover can forget a safe
   network and show status. Only mark networks you trust.
-- **Devices** — approve pending phones and select a device to revoke access.
+- **Devices** — approve pending phones and select a device to revoke access, or
+  **Revoke all** to disconnect every phone.
   **Launch at login** (same tab) is opt-in and asks for confirmation; it opens
   MacSide in the menu bar at login so safe Wi-Fi can start it in the background.
 
@@ -131,8 +133,10 @@ URL/QR. `update.command` or `zsh scripts/update.sh` still updates manually.
 ## 4. 📱 Open it on the phone
 
 Connect the phone to the same Wi-Fi/LAN, then scan the QR in the app window or
-open the copied URL (`http://<MAC-LAN-IP>:47829/#t=<TOKEN>`). The token is in the
-URL fragment; old `?t=<TOKEN>` links are no longer accepted. To make it a
+open the copied URL (`http://<MAC-LAN-IP>:47829/#p=<PAIR-CODE>`). The pair code is
+in the URL fragment, expires after 10 minutes, and only creates a request; it is
+not the master token. Old `#t=<TOKEN>` links still work, but `?t=` / `?p=` query
+strings are not accepted. To make it a
 full-screen app shortcut: in iPhone Safari tap
 **Share → Add to Home Screen** (Android Chrome: **⋮ → Install app**), name it
 **MacSide**, and open it from the home screen. Scanning the QR sends a pairing
@@ -203,7 +207,12 @@ the same tab.
   nonce. If encryption is unavailable the panel shows an error instead of
   silently sending cleartext; the native Mac app also encrypts its admin calls.
   For CLI/older integrations, plain Bearer needs an explicit `X-MacSide-CLI: 1`
-  header or a loopback client.
+  header **and** a request from this Mac (loopback or its own LAN address).
+- Scripts are validated and pinned by SHA-256; a file edited outside MacSide must
+  be approved in **Settings → Manage scripts** before it becomes a button.
+  Backups are signed with a private key, and importing an unsigned or edited
+  backup is refused. **Devices → Revoke all** disconnects every phone at once.
+  HTTPS is optional with `--tls-cert` / `--tls-key` or a TLS reverse proxy.
 - Tap a button's **i** badge to run it, favorite/pin it to Home, hide it, or
   cancel. **Settings → Arrange buttons** reorders, pins, hides, or restores
   buttons too. Layout is shared and saved.
@@ -215,17 +224,18 @@ the same tab.
   the phone, with optional label, tab, icon, note, timeout, and confirm. This now
   needs the master token (admin), not just an approved device; scripts still run
   as your macOS user, so keep the token private.
-- The **>_** button at the top right opens **Run in Terminal**. It runs saved scripts
-  in a new Rex tab (falling back to Ghostty, kitty, iTerm, then Terminal.app).
-  Typing a command is allowed only with the master token; **Run** sits beside
-  **Open blank Terminal**, and **Save command as script** turns the last command
-  into a reusable button. It is hidden until you enable it in **Settings →
-  Terminal access → Enable Run in Terminal** (master token), read the warning,
-  and confirm — the button appears right away. You can also enable from the Mac
-  with `--allow-terminal`, `MACSIDE_ALLOW_TERMINAL=1`, or an empty
-  `allow_terminal` file in the app state folder (or `.state/` for terminal use),
-  then restart MacSide. Typed commands are a remote shell — only use them on a
-  trusted LAN; see [README.md](README.md#run-in-terminal).
+- The **>_** button at the top right opens **Run in Terminal** for the master
+  token. It runs saved scripts in a new Rex tab (falling back to Ghostty,
+  kitty, iTerm, then Terminal.app). Typing a command is allowed only with the
+  master token; **Run** sits beside **Open blank Terminal**, and **Save command
+  as script** turns the last command into a reusable button. It is hidden until
+  you enable it in **Settings → Terminal access → Enable Run in Terminal**
+  (master token), read the warning, and confirm — the button appears right away.
+  You can also enable from the Mac with `--allow-terminal`,
+  `MACSIDE_ALLOW_TERMINAL=1`, or an empty `allow_terminal` file in the app state
+  folder (or `.state/` for terminal use), then restart MacSide. Typed commands
+  and saved-script runs are both a remote shell, so the whole panel is
+  admin-only; see [README.md](README.md#run-in-terminal).
 - The filter field searches every action group, including the menu-only actions. The **◐**
   button (or **Settings → Change theme**) opens a picker showing all six colors —
   Standard, OLED, Contrast, Ocean, Sunset, Forest — with a preview of each. Tap one
@@ -252,7 +262,9 @@ the same tab.
   clips, and your layout. Find it again in Backup.
 - If you delete something by mistake, open **Backup** and tap **Restore auto
   backup**, or pick an **Earlier copy** dated just before the delete. Restoring
-  replaces the current lists, so **Download backup** first if unsure. You can
+  replaces the current lists, so **Download backup** first if unsure. Downloaded
+  backups carry an HMAC signature, and importing a file that is unsigned or was
+  edited is refused. You can
   also **Import file** to bring back a JSON copy you saved earlier. Restoring
   needs the master token.
 

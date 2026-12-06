@@ -128,15 +128,23 @@ can opt in to confirmation.
 **Refresh scripts** lives in Settings.
 
 **Unlock**, **Sleep**, **Screenshot**, **Empty trash**, **Restart**,
-**Shut down**, and **Read clipboard** require the master token (admin). Approved
-phones can still run ordinary buttons.
+**Shut down**, **Read clipboard**, **Backup restore**, **Terminal**, and script
+management require the master token (admin). Approved phones can still run
+ordinary buttons.
+
+**Read clipboard** shows a warning first: the Mac clipboard can contain
+passwords, codes, or private text, and reading it puts that content on the phone.
+
+Approved devices can be removed one at a time, or all at once with **Revoke
+all** (master token) in the Devices view. Set `MACSIDE_DEVICE_TTL_DAYS` to make
+an unused approval expire automatically.
 
 Default pinned buttons on a fresh install: **Lock, Wi-Fi, Sleep**.
 Favorite more from **i** or Arrange. Saved layouts keep your choices.
 
 ## Built-in actions
 
-The shipped `ACTIONS` list has **41 buttons**.
+The shipped `ACTIONS` list has **42 buttons**.
 
 Restart the server after editing `core/server.py`, then reload the page. The
 internal names are in `GET /actions`.
@@ -291,8 +299,9 @@ the bottom **More** tab. The rest live under **All panels**.
   Restoring first snapshots the pre-restore state, then replaces the current
   lists. Download a copy first if you are unsure.
 
-  **Download backup** keeps a JSON file off the Mac. **Import file** brings one
-  back.
+  **Download backup** keeps a JSON file off the Mac. It carries an HMAC-SHA256
+  signature; **Import file** refuses a file that is unsigned or was edited after
+  download. Automatic snapshots from older versions are still restorable.
 
   The master token is required to restore. Tokens, approved devices, and
   activity history are never backed up or changed.

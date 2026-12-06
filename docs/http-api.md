@@ -20,8 +20,8 @@ Everything else needs auth. Endpoints marked **admin** need the master token.
 - Phone requests use RSA-OAEP-SHA256 encrypted auth: `X-MacSide-Auth`, plus
   `X-MacSide-Enc` on encrypted secrets.
 
-- A plain Bearer token from a CLI needs `X-MacSide-CLI: 1`, or must come from
-  loopback.
+- A plain Bearer token from a CLI needs `X-MacSide-CLI: 1` **and** a request
+  from this Mac (loopback or its own LAN address).
 
 ## Request rules
 
@@ -69,22 +69,30 @@ Everything else needs auth. Endpoints marked **admin** need the master token.
 | `POST` | `/custom-apps/delete` | remove `custom_*` |
 | `GET/POST` | `/scripts` | list with normal auth; save requires **admin** |
 | `POST` | `/scripts/delete` | **admin** remove script + metadata |
-| `POST` | `/terminal` | `{mode:"blank"\|"saved",name?}` or `{mode:"command",text,enc}`; command mode is **admin** and requires terminal access |
+| `POST` | `/scripts/approve` | **admin** approve a changed/imported script hash |
+| `POST` | `/terminal` | **admin** `{mode:"blank"\|"saved",name?}` or `{mode:"command",text,enc}`; requires terminal access |
 | `POST` | `/terminal/enable` | **admin** `{enabled:true\|false}` |
 | `POST` | `/terminal/save` | **admin** save last encrypted command as a script |
 | `POST` | `/layout` | `order`, `hidden`, `pinned` |
 | `POST` | `/reset` | **admin** back up, then clear custom content and reset layout |
 | `GET` | `/devices` | **admin** pending+approved |
 | `POST` | `/pair/approve`, `/pair/deny`, `/pair/revoke` | **admin** `{secret}` (+`name?`) |
+| `POST` | `/devices/revoke-all` | **admin** disconnect every pending and approved phone |
 | `POST` | `/ping-phone` | **admin** `{message?}`; next phone `/status` poll rings the browser |
 | `GET` | `/screenshot/image` | **admin** staged PNG |
 | `POST` | `/screenshot/copy`, `/screenshot/save`, `/screenshot/delete` | **admin** screenshot choices |
 
 ## Details
 
-- `/pair/status` returns unknown, pending, or approved. `/pair/request` takes
-  `{secret,name}` and always creates a pending request; a QR/setup link can send
-  its token with the request, but the Mac still has to approve it.
+- `/pair/status` returns unknown, pending, or approved. It requires a valid
+  device secret or pairing code, so an unauthenticated peer cannot poll it.
+  `/pair/request` takes `{secret,name}` and always creates a pending request; a
+  QR/setup link can send its short-lived pairing code with the request, but the
+  Mac still has to approve it.
+
+- Downloaded backups carry an HMAC-SHA256 signature. `/backup/restore` refuses an
+  uploaded backup that is unsigned or was edited; local automatic snapshots from
+  older versions may still be restored without a signature.
 
 - Admin endpoints are `POST`.
 
@@ -98,6 +106,7 @@ Everything else needs auth. Endpoints marked **admin** need the master token.
 
 - For CLI and older integrations, a plain
   `Authorization: Bearer <TOKEN_OR_DEVICE_SECRET>` must include
-  `X-MacSide-CLI: 1` or come from loopback.
+  `X-MacSide-CLI: 1` and come from this Mac (loopback or its own LAN address).
 
-- `?t=<token>` setup links are rejected.
+- `?t=<token>` setup links are rejected. Use the short-lived `#p=` pairing code
+  from the QR, or an older `#t=<token>` fragment link.

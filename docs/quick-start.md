@@ -245,10 +245,11 @@ its window.
 2. In the MacSide app's **Server** tab, scan the QR code or copy the setup URL:
 
    ```
-   http://<MAC-LAN-IP>:47829/#t=<TOKEN>
+   http://<MAC-LAN-IP>:47829/#p=<PAIR-CODE>
    ```
 
-   The token lives in the URL fragment. The app masks it until you press
+   The short-lived pair code lives in the URL fragment and expires after 10
+   minutes. It is not the master token; the app masks the token until you press
    **Reveal**.
 
 3. No external QR utility is needed. The app makes the QR code itself.
@@ -256,8 +257,9 @@ its window.
    A terminal launch also writes `.state/panel-qr.png` when `qrencode` is
    installed.
 
-   Only `#t=<TOKEN>` works now. The old `?t=<TOKEN>` link is no longer accepted.
-   Keep the token and QR code private.
+   `#p=<PAIR-CODE>` is the current link; old `#t=<TOKEN>` links still work. The
+   old `?t=` / `?p=` query strings are no longer accepted. Keep the QR code,
+   pair code, and master token private.
 
 4. Scanning the QR sends a pairing request from the phone automatically.
 
@@ -266,7 +268,7 @@ its window.
    itself.
 
    Both sides must confirm: the phone requests access, and the Mac approves it.
-   The QR token is only used for the request; the phone keeps a separate device
+   The pair code is only used for the request; the phone keeps a separate device
    secret afterwards.
 
 ### Home-screen shortcut

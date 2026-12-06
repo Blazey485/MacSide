@@ -48,7 +48,7 @@ internet. macOS only; Windows is unsupported.
     <td align="center">📱<br /><b>Phone browser</b><br /><small>same trusted LAN</small></td>
   </tr>
   <tr>
-    <td align="center">⬇️<br /><small>QR + #t=token</small></td>
+    <td align="center">⬇️<br /><small>QR + short-lived code</small></td>
   </tr>
   <tr>
     <td align="center">🖥️<br /><b>MacSide.app</b><br /><small>menu-bar control center</small></td>
@@ -86,7 +86,7 @@ center — **50+ features** across phone controls, Mac-to-phone/phone-to-Mac fil
 | 🧩 Custom | ∞ | Your own apps, scripts, scenes, clips |
 
 Plus on the Mac side: **7 control-center tabs** (Server, Devices, Updates,
-Helpers, Permissions, Themes, Wi-Fi), menu-bar popover, **Send to phone** (file/folder picker, drag-drop, zip), QR + token reveal,
+Helpers, Permissions, Themes, Wi-Fi), menu-bar popover, **Send to phone** (file/folder picker, drag-drop, zip), QR + pairing code reveal,
 device approval, auto-start on safe Wi-Fi, 6 themes, backup/restore with history,
 activity stats, clips, screenshot staging, and Run in Terminal.
 
@@ -135,7 +135,8 @@ Guides are split for **App users** (MacSide.app/DMG) and **Developers/ZIP/termin
 
 ## Limitations
 
-**macOS only**, trusted LAN, no remote desktop, no HTTPS, no sandbox. See [Security](docs/security.md) for trust boundaries.
+**macOS only**, trusted LAN, no remote desktop, HTTP by default (optional HTTPS or
+reverse proxy), no sandbox. See [Security](docs/security.md) for trust boundaries.
 
 ## License
 
