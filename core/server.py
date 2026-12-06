@@ -4039,11 +4039,26 @@ class MacSideHandler(BaseHTTPRequestHandler):
         self._send_asset(entry, content_type)
 
     def _origin_ok(self):
+        """Reject cross-site state changes (CSRF) from browsers.
+
+        Browsers always send Origin on cross-origin POSTs and, on modern
+        engines, Sec-Fetch-Site. A same-origin panel request matches its Host;
+        a reverse proxy that terminates TLS is fine because only the host is
+        compared, not the scheme. Requests without either header are CLI tools
+        (curl), which cannot be driven by a hostile page.
+        """
         origin = self.headers.get("Origin")
-        if not origin:
-            return True
-        host = (self.headers.get("Host") or "").lower()
-        return origin.lower() == ("http://" + host)
+        host = (self.headers.get("Host") or "").strip().lower()
+        if origin:
+            parsed = urlparse(origin)
+            if parsed.scheme not in ("http", "https"):
+                return False
+            if not host or parsed.netloc.lower() != host:
+                return False
+        site = (self.headers.get("Sec-Fetch-Site") or "").strip().lower()
+        if site and site not in ("same-origin", "none"):
+            return False
+        return True
 
     def _loopback_client(self):
         ip = self._client_ip()

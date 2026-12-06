@@ -221,6 +221,32 @@ try:
           and ping_body.get("ping", {}).get("active"),
           "%r" % (ping_body,))
 
+    # Cross-site form/fetch POSTs must be refused even with valid auth.
+    def post(path, headers, body=b"{}"):
+        request = urllib.request.Request(
+            base + path, data=body, headers=headers, method="POST"
+        )
+        try:
+            with urllib.request.urlopen(request, timeout=5) as response:
+                return response.status, json.loads(response.read().decode())
+        except urllib.error.HTTPError as exc:
+            return exc.code, json.loads(exc.read().decode())
+
+    admin = {"Authorization": "Bearer " + TOKEN, "X-MacSide-CLI": "1",
+             "Content-Type": "application/json"}
+    evil = dict(admin, Origin="http://evil.example")
+    status, body = post("/ping-phone", evil)
+    check("cross-origin POST is refused", status == 403,
+          "%s %r" % (status, body))
+    fetch_cross = dict(admin, **{"Sec-Fetch-Site": "cross-site"})
+    status, body = post("/ping-phone", fetch_cross)
+    check("cross-site fetch metadata is refused", status == 403,
+          "%s %r" % (status, body))
+    same = dict(admin, Origin="http://127.0.0.1:%d" % port)
+    status, body = post("/ping-phone", same)
+    check("same-origin POST is allowed", status == 200 and body.get("ok"),
+          "%s %r" % (status, body))
+
     # A supplied-but-garbage encrypted token must count as a failure and
     # eventually trip the per-IP lockout (FAIL_LIMIT = 5).
     garbage = {"X-MacSide-Enc": "rsa-oaep-sha256",
