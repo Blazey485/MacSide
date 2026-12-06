@@ -179,7 +179,17 @@ try:
     check("unauthenticated poll is rejected", status == 401,
           "%s %r" % (status, body))
 
-    device_headers = {"Authorization": "Bearer " + ("a" * 32)}
+    status, body = get(
+        "/pair/status",
+        headers={"Authorization": "Bearer " + ("a" * 32)},
+    )
+    check("plain Bearer without the CLI flag is rejected", status == 401,
+          "%s %r" % (status, body))
+
+    device_headers = {
+        "Authorization": "Bearer " + ("a" * 32),
+        "X-MacSide-CLI": "1",
+    }
     status, body = get("/pair/status", headers=device_headers)
     check("first poll succeeds", status == 200 and body.get("status") == "unknown",
           "%s %r" % (status, body))
@@ -246,6 +256,22 @@ try:
     status, body = post("/ping-phone", same)
     check("same-origin POST is allowed", status == 200 and body.get("ok"),
           "%s %r" % (status, body))
+
+    # Static panel responses must carry the hardening headers too.
+    with urllib.request.urlopen(base + "/", timeout=5) as response:
+        panel_headers = response.headers
+        response.read()
+    check("panel sends frame protection",
+          panel_headers.get("X-Frame-Options") == "DENY",
+          "%r" % (panel_headers.get("X-Frame-Options"),))
+    check("panel sends no-sniff",
+          panel_headers.get("X-Content-Type-Options") == "nosniff")
+    check("panel sends a restrictive CSP",
+          "frame-ancestors 'none'" in
+          (panel_headers.get("Content-Security-Policy") or ""),
+          "%r" % (panel_headers.get("Content-Security-Policy"),))
+    check("panel sends a permissions policy",
+          "camera=()" in (panel_headers.get("Permissions-Policy") or ""))
 
     # A paired device must not be able to open the remote shell.
     srv.allow_terminal = True

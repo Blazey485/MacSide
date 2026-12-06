@@ -4276,6 +4276,24 @@ class MacSideHandler(BaseHTTPRequestHandler):
         except ValueError:
             return False
 
+    def _local_client(self):
+        """True for loopback and for this Mac connecting to its own LAN IP."""
+        if self._loopback_client():
+            return True
+        try:
+            client = ipaddress.ip_address(self._client_ip())
+        except ValueError:
+            return False
+        for candidate in (self.server.server_address[0], cached_lan_ip()):
+            if not candidate or candidate in ("0.0.0.0", "::"):
+                continue
+            try:
+                if client == ipaddress.ip_address(candidate):
+                    return True
+            except ValueError:
+                continue
+        return False
+
     def _supplied_token(self):
         scheme = self.headers.get("X-MacSide-Enc")
         encrypted = self.headers.get(AUTH_HEADER, "")
@@ -4292,12 +4310,13 @@ class MacSideHandler(BaseHTTPRequestHandler):
                 return ""
             return token
         # Plain Bearer is an explicit CLI/local opt-in, never a browser
-        # fallback. Browser clients must use the encrypted auth header.
+        # fallback. It is refused unless the caller sends X-MacSide-CLI and is
+        # this same Mac, so the token never travels in cleartext over the LAN.
         header = self.headers.get("Authorization", "")
         if header[:7].lower() != "bearer ":
             return ""
         cli = self.headers.get("X-MacSide-CLI", "").strip() == "1"
-        if not cli and not self._loopback_client():
+        if not cli or not self._local_client():
             return ""
         return header[7:].strip()
 

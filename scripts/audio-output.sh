@@ -12,10 +12,36 @@ case "$mode" in
     *) echo "Usage: audio-output.sh current|current-name|next|list|set" >&2; exit 2 ;;
 esac
 
-SAS="$(command -v SwitchAudioSource 2>/dev/null || true)"
-[ -n "$SAS" ] || SAS=/opt/homebrew/bin/SwitchAudioSource
-if [ ! -x "$SAS" ]; then
+# Only two fixed Homebrew locations are accepted. Searching PATH would let a
+# malicious binary earlier in PATH run with the server's privileges.
+SAS=""
+for candidate in /opt/homebrew/bin/SwitchAudioSource /usr/local/bin/SwitchAudioSource; do
+    if [ -x "$candidate" ] && [ ! -d "$candidate" ]; then
+        SAS="$candidate"
+        break
+    fi
+done
+if [ -z "$SAS" ]; then
     echo "SwitchAudioSource is missing. Install it with: brew install switchaudio-osx" >&2
+    exit 1
+fi
+# Homebrew installs a symlink into its Cellar, so follow it and check the
+# target. Refuse anything another user could replace.
+SAS_TARGET="$SAS"
+if [ -L "$SAS" ]; then
+    SAS_TARGET="$(/usr/bin/readlink "$SAS" 2>/dev/null || true)"
+    case "$SAS_TARGET" in
+        /*) ;;
+        *) SAS_TARGET="$(/usr/bin/dirname "$SAS")/$SAS_TARGET" ;;
+    esac
+fi
+if [ ! -f "$SAS_TARGET" ] || { [ ! -O "$SAS_TARGET" ] &&
+        [ "$(/usr/bin/stat -f %Su "$SAS_TARGET" 2>/dev/null)" != "root" ]; }; then
+    echo "SwitchAudioSource is not owned by you or root. Reinstall it." >&2
+    exit 1
+fi
+if [ "$(/usr/bin/stat -f %Sp "$SAS_TARGET" 2>/dev/null | /usr/bin/cut -c6)" = "w" ]; then
+    echo "SwitchAudioSource is writable by other users. Reinstall it." >&2
     exit 1
 fi
 
