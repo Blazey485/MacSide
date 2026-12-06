@@ -126,6 +126,8 @@ SCRIPT_HASH_RE = re.compile(r"^[0-9a-f]{64}$")
 BACKUP_FILE = MACSIDE_HOME / "backup.json"
 BACKUP_HISTORY_DIR = MACSIDE_HOME / "backups"
 BACKUP_FORMAT = "macside-backup-v1"
+BACKUP_KEY_FILE = STATE_DIR / "backup-key"
+BACKUP_SIG_RE = re.compile(r"^[0-9a-f]{64}$")
 BACKUP_META_KEYS = ("label", "group", "icon", "note", "timeout", "confirm")
 DEVICES_FILE = STATE_DIR / "devices.json"
 LAYOUT_FILE = STATE_DIR / "layout.json"
@@ -2164,7 +2166,7 @@ def backup_payload():
         scripts.append(
             {"filename": item["name"], "content": item["content"], "meta": meta}
         )
-    return {
+    payload = {
         "format": BACKUP_FORMAT,
         "saved_at": int(time.time()),
         "layout": load_layout(),
@@ -2173,6 +2175,57 @@ def backup_payload():
         "clips": load_clips(),
         "scripts": scripts,
     }
+    return sign_backup(payload)
+
+
+def backup_key():
+    """Return this Mac's private backup-signing key, creating it on first use."""
+    try:
+        raw = BACKUP_KEY_FILE.read_text(encoding="utf-8").strip()
+        if BACKUP_SIG_RE.fullmatch(raw):
+            return bytes.fromhex(raw)
+    except OSError:
+        pass
+    _private_dir(STATE_DIR)
+    key = secrets.token_hex(32)
+    tmp = BACKUP_KEY_FILE.with_suffix(".tmp")
+    tmp.write_text(key + "\n", encoding="utf-8")
+    os.chmod(tmp, 0o600)
+    os.replace(tmp, BACKUP_KEY_FILE)
+    return bytes.fromhex(key)
+
+
+def backup_signature_bytes(payload):
+    body = {key: value for key, value in payload.items() if key != "sig"}
+    return json.dumps(
+        body, sort_keys=True, separators=(",", ":"), ensure_ascii=False
+    ).encode("utf-8")
+
+
+def sign_backup(payload):
+    """Attach an HMAC so an edited backup file can be detected on restore."""
+    payload = dict(payload)
+    payload.pop("sig", None)
+    digest = hmac.new(
+        backup_key(), backup_signature_bytes(payload), hashlib.sha256
+    ).hexdigest()
+    payload["sig"] = digest
+    return payload
+
+
+def backup_signature_ok(payload):
+    if not isinstance(payload, dict):
+        return False
+    signature = payload.get("sig")
+    if not isinstance(signature, str) or not BACKUP_SIG_RE.fullmatch(signature):
+        return False
+    try:
+        expected = hmac.new(
+            backup_key(), backup_signature_bytes(payload), hashlib.sha256
+        ).hexdigest()
+    except OSError:
+        return False
+    return hmac.compare_digest(signature, expected)
 
 
 def _write_private_json(path, payload):
@@ -2231,10 +2284,15 @@ def write_auto_backup():
     return payload["saved_at"]
 
 
-def normalize_backup_payload(payload):
+def normalize_backup_payload(payload, require_signature=True):
     """Validate imported data strictly. Returns (clean, error)."""
     if not isinstance(payload, dict) or payload.get("format") != BACKUP_FORMAT:
         return None, "That file is not a MacSide backup."
+    if require_signature and not backup_signature_ok(payload):
+        return None, (
+            "This backup is not signed by this Mac. Download a fresh backup "
+            "here and try that file instead."
+        )
     required = ("layout", "custom_apps", "custom_scenes", "clips", "scripts")
     if any(key not in payload for key in required):
         return None, "That backup file is incomplete."
@@ -2320,7 +2378,7 @@ def read_auto_backup(name=None):
         data = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return None
-    clean, error = normalize_backup_payload(data)
+    clean, error = normalize_backup_payload(data, require_signature=False)
     return clean if not error else None
 
 

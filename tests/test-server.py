@@ -359,9 +359,37 @@ finally:
     server.SCRIPT_APPROVALS = original_approvals
 
 # ---------------------------------------------------------------------------
-# 7. Ping phone
+# 7. Signed backups
 # ---------------------------------------------------------------------------
-print("7. ping phone")
+print("7. signed backups")
+sample = {
+    "format": server.BACKUP_FORMAT,
+    "saved_at": int(time.time()),
+    "layout": {},
+    "custom_apps": {},
+    "custom_scenes": [],
+    "clips": [],
+    "scripts": [],
+}
+unsigned, error = server.normalize_backup_payload(dict(sample))
+check("unsigned uploaded backup is rejected", unsigned is None,
+      "%r" % (unsigned,))
+signed = server.sign_backup(sample)
+check("signed backup verifies", server.backup_signature_ok(signed))
+clean, error = server.normalize_backup_payload(signed)
+check("signed uploaded backup is accepted", clean is not None and error is None,
+      "%r" % (error,))
+tampered = dict(signed)
+tampered["scripts"] = [{"filename": "evil.sh", "content": "rm -rf ~"}]
+check("edited backup fails the signature check",
+      not server.backup_signature_ok(tampered))
+clean, error = server.normalize_backup_payload(tampered)
+check("edited uploaded backup is rejected", clean is None, "%r" % (clean,))
+
+# ---------------------------------------------------------------------------
+# 8. Ping phone
+# ---------------------------------------------------------------------------
+print("8. ping phone")
 before = server.phone_ping_state()["id"]
 sent = server.send_phone_ping("hello")
 state = server.phone_ping_state()
