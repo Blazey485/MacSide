@@ -118,6 +118,10 @@ CUSTOM_SCENES_FILE = STATE_DIR / "custom-scenes.json"
 MACSIDE_HOME = Path.home() / ".macside"
 SCRIPT_DIR = MACSIDE_HOME / "scripts"
 SCRIPT_CONFIG = SCRIPT_DIR / "config.json"
+# Approved script contents are pinned by SHA-256. A file edited outside
+# MacSide stops being runnable until the Mac admin approves the new content.
+SCRIPT_APPROVALS = STATE_DIR / "script-approvals.json"
+SCRIPT_HASH_RE = re.compile(r"^[0-9a-f]{64}$")
 # Automatic snapshots live beside the scripts, also safe from app updates.
 BACKUP_FILE = MACSIDE_HOME / "backup.json"
 BACKUP_HISTORY_DIR = MACSIDE_HOME / "backups"
@@ -2290,6 +2294,9 @@ def normalize_backup_payload(payload):
                 continue
             if len(content.encode("utf-8", "ignore")) > MAX_SCRIPT_BYTES:
                 continue
+            content, error = validate_script_content(filename, content)
+            if error:
+                continue
             seen.add(filename)
             clean["scripts"].append(
                 {
@@ -2654,6 +2661,125 @@ def save_script_file(filename, content):
     os.replace(tmp, path)
 
 
+def script_hash(content):
+    return hashlib.sha256(content.encode("utf-8")).hexdigest()
+
+
+def validate_script_content(filename, content):
+    """Check a phone-supplied script before it is written. Returns (text, error)."""
+    if not isinstance(content, str) or not content.strip():
+        return None, "The script is empty."
+    if content.startswith("\ufeff"):
+        content = content[1:]
+    if "\x00" in content:
+        return None, "The script contains a NUL byte."
+    if any(ord(ch) < 32 and ch not in "\n\t\r" for ch in content):
+        return None, "The script contains unsupported control characters."
+    try:
+        content.encode("utf-8")
+    except UnicodeError:
+        return None, "The script is not valid UTF-8 text."
+    lines = content.splitlines()
+    if lines and lines[0].startswith("#!"):
+        parts = lines[0][2:].strip().split()
+        interpreter = ""
+        if parts:
+            interpreter = parts[0].rsplit("/", 1)[-1]
+            if interpreter == "env" and len(parts) > 1:
+                interpreter = parts[1].rsplit("/", 1)[-1]
+        allowed = (
+            {"python3", "python"} if filename.endswith(".py")
+            else {"zsh", "bash", "sh"}
+        )
+        if interpreter not in allowed:
+            return None, (
+                "The shebang must name %s for a %s file."
+                % (" or ".join(sorted(allowed)), filename.rsplit(".", 1)[-1])
+            )
+    if filename.endswith(".py"):
+        try:
+            compile(content, filename, "exec")
+        except SyntaxError as exc:
+            return None, "Python syntax error on line %s." % (exc.lineno or "?")
+    return content, None
+
+
+def script_file_hash(path):
+    try:
+        return hashlib.sha256(path.read_bytes()).hexdigest()
+    except OSError:
+        return ""
+
+
+def load_script_approvals():
+    try:
+        loaded = json.loads(SCRIPT_APPROVALS.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    if not isinstance(loaded, dict):
+        return {}
+    result = {}
+    for name, digest in loaded.items():
+        if (
+            valid_script_filename(name)
+            and isinstance(digest, str)
+            and SCRIPT_HASH_RE.fullmatch(digest)
+        ):
+            result[name] = digest
+    return result
+
+
+def save_script_approvals(approvals):
+    try:
+        _private_dir(STATE_DIR)
+        tmp = SCRIPT_APPROVALS.with_suffix(".tmp")
+        tmp.write_text(
+            json.dumps(approvals, indent=2, sort_keys=True) + "\n",
+            encoding="utf-8",
+        )
+        os.chmod(tmp, 0o600)
+        os.replace(tmp, SCRIPT_APPROVALS)
+    except OSError as exc:
+        log_detail("could not save script approvals: %s" % exc)
+
+
+def ensure_script_approvals():
+    """First run: trust scripts already in the folder, then pin their hashes."""
+    if SCRIPT_APPROVALS.exists():
+        return load_script_approvals()
+    approvals = {}
+    try:
+        for path in SCRIPT_DIR.iterdir():
+            if path.is_file() and not path.is_symlink() and valid_script_filename(path.name):
+                digest = script_file_hash(path)
+                if digest:
+                    approvals[path.name] = digest
+    except OSError:
+        pass
+    save_script_approvals(approvals)
+    return approvals
+
+
+def approve_script(filename, content=None):
+    """Record the current (or just-written) content as runnable."""
+    if content is None:
+        try:
+            content = (SCRIPT_DIR / filename).read_text(encoding="utf-8")
+        except (OSError, UnicodeDecodeError):
+            return False
+    approvals = load_script_approvals()
+    approvals[filename] = script_hash(content)
+    save_script_approvals(approvals)
+    return True
+
+
+def forget_script(filename):
+    approvals = load_script_approvals()
+    if filename in approvals:
+        approvals.pop(filename)
+        save_script_approvals(approvals)
+
+
 def script_action_name(filename, used):
     slug = re.sub(r"[^a-z0-9]+", "_", Path(filename).stem.lower()).strip("_")
     name = "script_" + (slug or "script")
@@ -2663,8 +2789,9 @@ def script_action_name(filename, used):
 
 
 def list_scripts():
-    """Scripts the phone may read and edit, with their current contents."""
+    """Scripts in the folder with their contents and approval state."""
     config = load_script_config()
+    approvals = load_script_approvals()
     try:
         paths = sorted(SCRIPT_DIR.iterdir())
     except OSError:
@@ -2682,10 +2809,19 @@ def list_scripts():
             content = path.read_text(encoding="utf-8")
         except (OSError, UnicodeDecodeError):
             continue
+        digest = script_file_hash(path)
+        approved = bool(digest) and approvals.get(path.name) == digest
         name = script_action_name(path.name, used)
         used.add(name)
         item = script_meta_for(path.name, config.get(path.name))
-        item.update({"name": path.name, "action": name, "content": content})
+        item.update(
+            {
+                "name": path.name,
+                "action": name,
+                "content": content,
+                "approved": approved,
+            }
+        )
         result.append(item)
     return result
 
@@ -2719,8 +2855,14 @@ def load_custom_scripts():
         return actions
 
     config = load_script_config()
+    approvals = load_script_approvals()
     used = set()
     for path in paths:
+        digest = script_file_hash(path)
+        if not digest or approvals.get(path.name) != digest:
+            # Edited outside the panel or never approved. It stays listed but
+            # is not exposed as a runnable button until the Mac admin approves.
+            continue
         name = script_action_name(path.name, used)
         used.add(name)
         meta = script_meta_for(path.name, config.get(path.name))
@@ -3349,6 +3491,7 @@ class MacSideServer(ThreadingHTTPServer):
     ):
         self.token = token
         self.allow_terminal = bool(allow_terminal)
+        ensure_script_approvals()
         base_actions = dict(base_actions)
         base_actions.update(load_custom_scripts())
         self.base_actions = base_actions
@@ -3581,10 +3724,13 @@ class MacSideServer(ThreadingHTTPServer):
             except OSError:
                 pass
             config = {}
+            approvals = {}
             for item in clean["scripts"]:
                 save_script_file(item["filename"], item["content"])
+                approvals[item["filename"]] = script_hash(item["content"])
                 config[item["filename"]] = clean_script_meta(item["meta"])
             save_script_config(config)
+            save_script_approvals(approvals)
 
             save_custom_apps(clean["custom_apps"])
             self.custom_apps = dict(clean["custom_apps"])
@@ -3643,6 +3789,7 @@ class MacSideServer(ThreadingHTTPServer):
             except OSError:
                 pass
             save_script_config({})
+            save_script_approvals({})
             save_custom_apps({})
             self.custom_apps = {}
             with self._script_lock:
@@ -4496,7 +4643,7 @@ class MacSideHandler(BaseHTTPRequestHandler):
         is_action = path.startswith("/action/")
         is_scene = path.startswith("/scene/")
         is_custom = path in ("/custom-apps", "/custom-apps/delete")
-        is_scripts = path in ("/scripts", "/scripts/delete")
+        is_scripts = path in ("/scripts", "/scripts/delete", "/scripts/approve")
         is_terminal = path == "/terminal"
         is_terminal_set = path == "/terminal/enable"
         is_terminal_save = path == "/terminal/save"
@@ -5367,6 +5514,7 @@ class MacSideHandler(BaseHTTPRequestHandler):
         )
         try:
             save_script_file(filename, content)
+            approve_script(filename, content)
             config = load_script_config()
             config[filename] = meta
             save_script_config(config)
@@ -5390,7 +5538,12 @@ class MacSideHandler(BaseHTTPRequestHandler):
         self._log("%s saved a Terminal command as %s" % (self._client_ip(), filename))
         item = script_meta_for(filename, meta)
         item.update(
-            {"name": filename, "content": content, "action": action_name}
+            {
+                "name": filename,
+                "content": content,
+                "action": action_name,
+                "approved": True,
+            }
         )
         self._send_json(
             200,
@@ -5404,6 +5557,11 @@ class MacSideHandler(BaseHTTPRequestHandler):
         )
 
     def _handle_terminal_post(self, raw):
+        # Terminal is a remote shell. Only the master token may open it, even
+        # for a saved script; approved devices still get their saved script
+        # buttons, which run from the fixed argv whitelist.
+        if not self._require_admin():
+            return
         if not self.server.allow_terminal:
             self._send_json(
                 403,
@@ -5505,6 +5663,8 @@ class MacSideHandler(BaseHTTPRequestHandler):
             return
         if path == "/scripts/delete":
             self._script_delete(payload)
+        elif path == "/scripts/approve":
+            self._script_approve(payload)
         else:
             self._script_save(payload)
 
@@ -5542,9 +5702,15 @@ class MacSideHandler(BaseHTTPRequestHandler):
             )
             return
 
+        content, error = validate_script_content(filename, content)
+        if error:
+            self._send_json(400, {"ok": False, "message": error})
+            return
+
         meta = clean_script_meta(payload)
         try:
             save_script_file(filename, content)
+            approve_script(filename, content)
             config = load_script_config()
             config[filename] = meta
             save_script_config(config)
@@ -5560,7 +5726,7 @@ class MacSideHandler(BaseHTTPRequestHandler):
         self._snapshot_backup()
         self._log("%s saved script %s" % (self._client_ip(), filename))
         item = script_meta_for(filename, meta)
-        item.update({"name": filename, "content": content})
+        item.update({"name": filename, "content": content, "approved": True})
         self._send_json(
             200,
             {
@@ -5583,6 +5749,7 @@ class MacSideHandler(BaseHTTPRequestHandler):
                 )
                 return
             path.unlink()
+            forget_script(filename)
             config = load_script_config()
             config.pop(filename, None)
             save_script_config(config)
@@ -5598,6 +5765,43 @@ class MacSideHandler(BaseHTTPRequestHandler):
         self._snapshot_backup()
         self._log("%s removed script %s" % (self._client_ip(), filename))
         self._send_json(200, {"ok": True, "message": "Removed %s." % filename})
+
+    def _script_approve(self, payload):
+        """Pin the current on-disk content so an externally edited file can run."""
+        filename = payload.get("filename")
+        if not valid_script_filename(filename):
+            self._send_json(400, {"ok": False, "message": "Invalid script name."})
+            return
+        path = SCRIPT_DIR / filename
+        try:
+            if path.is_symlink() or not path.is_file():
+                self._send_json(404, {"ok": False, "message": "Script not found."})
+                return
+            content = path.read_text(encoding="utf-8")
+        except (OSError, UnicodeDecodeError):
+            self._send_json(
+                400, {"ok": False, "message": "Could not read the script."}
+            )
+            return
+        content, error = validate_script_content(filename, content)
+        if error:
+            self._send_json(400, {"ok": False, "message": error})
+            return
+        try:
+            approve_script(filename, content)
+            self.server.reload_scripts()
+        except (OSError, ValueError) as exc:
+            self._log("could not approve script %s: %s" % (filename, exc))
+            self._send_json(
+                500, {"ok": False, "message": "Could not approve the script."}
+            )
+            return
+        self._snapshot_backup()
+        self._log("%s approved script %s" % (self._client_ip(), filename))
+        self._send_json(
+            200,
+            {"ok": True, "message": "Approved %s. Its button is ready." % filename},
+        )
 
     def _custom_add(self, payload):
         name = payload.get("app")

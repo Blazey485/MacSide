@@ -247,6 +247,20 @@ try:
     check("same-origin POST is allowed", status == 200 and body.get("ok"),
           "%s %r" % (status, body))
 
+    # A paired device must not be able to open the remote shell.
+    srv.allow_terminal = True
+    device_secret = "b" * 32
+    srv.devices["approved"][device_secret] = {
+        "name": "Test phone", "at": int(time.time()),
+        "last_seen": int(time.time()),
+    }
+    device = dict(admin, Authorization="Bearer " + device_secret)
+    status, body = post("/terminal", device, b'{"mode":"blank"}')
+    check("paired device cannot open Terminal", status == 403,
+          "%s %r" % (status, body))
+    srv.devices["approved"].pop(device_secret, None)
+    srv.allow_terminal = False
+
     # A supplied-but-garbage encrypted token must count as a failure and
     # eventually trip the per-IP lockout (FAIL_LIMIT = 5).
     garbage = {"X-MacSide-Enc": "rsa-oaep-sha256",
@@ -299,9 +313,55 @@ server._pair_code["expires"] = time.time() - 1
 check("expired pairing code is rejected", not server.pair_code_ok(code))
 
 # ---------------------------------------------------------------------------
-# 6. Ping phone
+# 6. Script validation and hash approval
 # ---------------------------------------------------------------------------
-print("6. ping phone")
+print("6. script validation and approval")
+valid, error = server.validate_script_content(
+    "hello.sh", "#!/bin/zsh\necho hello\n")
+check("zsh shebang is accepted", valid is not None and error is None,
+      "%r" % (error,))
+valid, error = server.validate_script_content(
+    "hello.sh", "#!/usr/bin/env python3\nprint(1)\n")
+check("python shebang in a .sh file is rejected", valid is None,
+      "%r" % (valid,))
+valid, error = server.validate_script_content("bad.py", "def broken(:\n")
+check("invalid Python syntax is rejected", valid is None, "%r" % (valid,))
+valid, error = server.validate_script_content("ok.py", "print(1)\n")
+check("valid Python is accepted", valid is not None and error is None,
+      "%r" % (error,))
+
+import tempfile  # noqa: E402
+from pathlib import Path  # noqa: E402
+
+script_tmp = Path(tempfile.mkdtemp(prefix="macside-scripts-"))
+original_script_dir = server.SCRIPT_DIR
+original_approvals = server.SCRIPT_APPROVALS
+server.SCRIPT_DIR = script_tmp
+server.SCRIPT_APPROVALS = script_tmp / "approvals.json"
+server._private_dir(script_tmp)
+try:
+    server.save_script_file("pinned.sh", "#!/bin/zsh\necho one\n")
+    check("edited-outside script is not runnable before approval",
+          "script_pinned" not in server.load_custom_scripts())
+    server.approve_script("pinned.sh")
+    check("approved script becomes a runnable button",
+          "script_pinned" in server.load_custom_scripts())
+    server.save_script_file("pinned.sh", "#!/bin/zsh\necho two\n")
+    check("content changed on disk is not runnable",
+          "script_pinned" not in server.load_custom_scripts())
+    listed = server.list_scripts()
+    check("unapproved script is still listed for review",
+          listed and listed[0]["approved"] is False, "%r" % (listed,))
+    server.forget_script("pinned.sh")
+    check("forgetting the approval removes it", server.load_script_approvals() == {})
+finally:
+    server.SCRIPT_DIR = original_script_dir
+    server.SCRIPT_APPROVALS = original_approvals
+
+# ---------------------------------------------------------------------------
+# 7. Ping phone
+# ---------------------------------------------------------------------------
+print("7. ping phone")
 before = server.phone_ping_state()["id"]
 sent = server.send_phone_ping("hello")
 state = server.phone_ping_state()

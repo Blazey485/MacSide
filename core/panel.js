@@ -333,7 +333,8 @@
 	}
 
 	function renderTerminalButton() {
-		els.topTerminal.hidden = !state.terminal;
+		els.topTerminal.hidden =
+			!state.terminal || state.role !== "admin";
 		els.topTerminal.title = "Run in Terminal";
 		els.topTerminal.setAttribute("aria-label", "Run in Terminal");
 	}
@@ -1799,11 +1800,22 @@
 				item.name +
 				" \u00b7 " +
 				item.group +
-				(item.confirm ? " \u00b7 confirm" : "");
+				(item.confirm ? " \u00b7 confirm" : "") +
+				(item.approved === false ? " \u00b7 changed on Mac, needs approval" : "");
 			info.appendChild(name);
 			info.appendChild(meta);
 			var actions = document.createElement("div");
 			actions.className = "saved-actions";
+			if (item.approved === false) {
+				var approve = document.createElement("button");
+				approve.type = "button";
+				approve.className = "saved-remove add";
+				approve.textContent = "Approve";
+				approve.addEventListener("click", function () {
+					approveScript(item.name);
+				});
+				actions.appendChild(approve);
+			}
 			var edit = document.createElement("button");
 			edit.type = "button";
 			edit.className = "saved-remove edit";
@@ -2146,7 +2158,7 @@
 		els.scriptsModal.hidden = false;
 		resetScriptForm();
 		setScriptsMessage(
-			"Scripts run with your Mac user privileges. Any approved device can edit them.",
+			"Scripts run with your Mac user privileges. Only the master token can add or edit them; approved phones can run them.",
 			""
 		);
 		try {
@@ -2250,6 +2262,24 @@
 			);
 		} finally {
 			els.scriptSaveBtn.disabled = false;
+		}
+	}
+
+	async function approveScript(filename) {
+		setScriptsMessage("Approving...", "");
+		try {
+			await api("/scripts/approve", {
+				method: "POST",
+				body: JSON.stringify({ filename: filename })
+			});
+			setScriptsMessage("Approved " + filename + ".", "ok");
+			await loadActions();
+			await refreshScriptsManager();
+		} catch (err) {
+			setScriptsMessage(
+				err.message || "Could not approve the script.",
+				"err"
+			);
 		}
 	}
 
