@@ -67,8 +67,8 @@ Clip notes are plain text on the Mac. Never store passwords or codes there.
 
 File transfers: phone uploads (`/file`) are saved to
 `~/Downloads/sent from phone/` (10 MB max, sanitized names). Mac→phone transfers
-are staged as tokenized files with a short TTL, require auth, and are cleared
-after download.
+are staged as tokenized files with a short TTL, require auth, **constant-time
+token check**, and are cleared after download.
 
 Backups exclude the token and device approvals. Allow the server through the
 firewall and local-network settings.
@@ -150,9 +150,10 @@ number to make an approved device expire after that many days without use
 (`0`, the default, disables expiry).
 
 Pairing attempts are limited to 5 per 60 seconds per IP. Names are at most 40
-characters. The device secret is 32–64 lowercase hex characters. `/pair/status`
-also requires a valid device secret or pairing code, so an unauthenticated peer
-cannot burn CPU on polling.
+characters. The device secret is 32–64 lowercase hex characters generated with
+`crypto.getRandomValues` (CSPRNG; no `Math.random` fallback, fails closed).
+`/pair/status` also requires a valid device secret or pairing code, so an
+unauthenticated peer cannot burn CPU on polling.
 
 ### Encrypted auth
 
@@ -210,6 +211,11 @@ master token.
 - An unknown route gets `404`.
 
 - Rate-limited calls get `429`.
+
+- Request line/headers/body socket reads are bounded by a 30 s read timeout
+  (`REQUEST_READ_TIMEOUT`); `Content-Length` is capped; chunked bodies get `411`;
+  an idle/stalled body gets `400`. (Bounds idle, not a complete slow-loris rate
+  defense.)
 
 State-changing POSTs must be same-origin. A request with an `Origin` header must
 match the `Host`; a browser `Sec-Fetch-Site` value other than `same-origin` or

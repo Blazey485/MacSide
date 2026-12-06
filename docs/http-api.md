@@ -33,6 +33,8 @@ Everything else needs auth. Endpoints marked **admin** need the master token.
 
 - `Content-Length` is limited to 128 KB, or 2 MB for `/backup/restore`.
 
+- Request body reads have a 30 s socket read timeout; a stalled/idle body gets `400`.
+
 - Malformed bodies get `400`, and oversized ones get `413`.
 
 - `OPTIONS` gets `405`.

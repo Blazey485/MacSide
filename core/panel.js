@@ -1158,13 +1158,13 @@
 
 	function makeDeviceSecret() {
 		var bytes = new Uint8Array(16);
-		if (window.crypto && window.crypto.getRandomValues) {
-			window.crypto.getRandomValues(bytes);
-		} else {
-			for (var i = 0; i < bytes.length; i++) {
-				bytes[i] = Math.floor(Math.random() * 256);
-			}
+		// CSPRNG only. A weak fallback (Math.random) would create a guessable
+		// device secret; fail closed instead. Encrypted auth needs
+		// window.crypto.getRandomValues anyway, so such a browser can't connect.
+		if (!window.crypto || !window.crypto.getRandomValues) {
+			throw encryptionUnavailable();
 		}
+		window.crypto.getRandomValues(bytes);
 		return Array.prototype.map
 			.call(bytes, function (byte) {
 				return ("0" + byte.toString(16)).slice(-2);

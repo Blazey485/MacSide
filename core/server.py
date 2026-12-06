@@ -177,6 +177,8 @@ MAX_CUSTOM_ICON_CHARS = 16
 DEFAULT_PORT = 47829
 DEFAULT_TIMEOUT = 20
 MAX_BODY_BYTES = 128 * 1024
+# Socket timeout for reading request line/headers/body; bounds idle stalls.
+REQUEST_READ_TIMEOUT = 30
 MAX_BACKUP_BODY_BYTES = 2 * 1024 * 1024
 MAX_FILE_BODY_BYTES = 14 * 1024 * 1024
 MAX_TRANSFER_BYTES = 10 * 1024 * 1024
@@ -4061,6 +4063,16 @@ class MacSideHandler(BaseHTTPRequestHandler):
         # Suppress the default access log: request lines can carry credentials.
         pass
 
+    def setup(self):
+        super().setup()
+        # Bound idle waits so a stalled/slow sender cannot pin a handler thread
+        # forever. Content-Length is still capped; this adds a socket timeout.
+        # (Not a complete slow-loris defense; it bounds idle, not total rate.)
+        try:
+            self.connection.settimeout(REQUEST_READ_TIMEOUT)
+        except (OSError, ValueError):
+            pass
+
     def end_headers(self):
         # Apply the restrictive headers to every response, including 304s and
         # error pages. CSP is set per response because HTML, JSON, and images
@@ -4807,7 +4819,14 @@ class MacSideHandler(BaseHTTPRequestHandler):
             )
             return
 
-        raw = self.rfile.read(length) if length else b""
+        try:
+            raw = self.rfile.read(length) if length else b""
+        except OSError:
+            # Socket read timeout / reset while reading the body.
+            self._send_json(
+                400, {"ok": False, "message": "Could not read request body."}, close=True
+            )
+            return
 
         if path == "/pair/request":
             self._pair_request(raw)
@@ -5460,12 +5479,12 @@ class MacSideHandler(BaseHTTPRequestHandler):
 
     def _handle_transfer_download(self, token):
         transfer = get_transfer()
-        if not transfer or not token or token != transfer.get("token"):
+        if not transfer or not token or not hmac.compare_digest(token, str(transfer.get("token") or "")):
             self._send_json(404, {"ok": False, "message": "No transfer available."})
             return
         with _transfer_lock:
             current = dict(_transfer) if _transfer else None
-        if not current or current.get("token") != token:
+        if not current or not hmac.compare_digest(str(current.get("token") or ""), token):
             self._send_json(404, {"ok": False, "message": "No transfer available."})
             return
         path = Path(current.get("path", ""))
