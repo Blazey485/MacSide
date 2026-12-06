@@ -31,15 +31,38 @@ fi
 /usr/bin/caffeinate -u -t 2 >/dev/null 2>&1 || true
 /bin/sleep 1
 
+# Re-check right before typing. The login screen can disappear between the
+# first check and the keystroke (TOCTOU); if it did, refuse instead of typing
+# the password into whatever app is now frontmost.
+LOCKED=0
+if /usr/sbin/ioreg -n Root -d1 2>/dev/null \
+    | /usr/bin/grep -Eq '"IOConsoleLocked"[[:space:]]*=[[:space:]]*(Yes|true)'; then
+    LOCKED=1
+elif /usr/sbin/ioreg -n Root -d1 -a 2>/dev/null \
+    | /usr/bin/grep -q 'CGSSessionScreenIsLocked'; then
+    LOCKED=1
+fi
+if [ "$LOCKED" -ne 1 ]; then
+    echo "Mac unlocked while waiting. Refusing to type the password." >&2
+    exit 1
+fi
+
 # Pass the password as one argv item. Embedding it in AppleScript source would
-# break on quotes and backslashes; argv keeps it literal.
-/usr/bin/osascript - "$PASSWORD" >/dev/null 2>&1 <<'APPLESCRIPT'
+# break on quotes and backslashes; argv keeps it literal. The script also
+# verifies loginwindow is still frontmost immediately before typing.
+/usr/bin/osascript - "$PASSWORD" >/dev/null <<'APPLESCRIPT'
 on run argv
     tell application "System Events"
         try
             tell process "loginwindow" to set frontmost to true
         end try
         delay 0.4
+        try
+            set frontName to name of first application process whose frontmost is true
+        on error
+            set frontName to ""
+        end try
+        if frontName is not "loginwindow" then error "The login screen is not frontmost."
         keystroke (item 1 of argv)
         key code 36
     end tell
