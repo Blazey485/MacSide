@@ -18,6 +18,18 @@ PLIST="$APP/Contents/Info.plist"
 [ -f "$LOGO" ] || { echo "Missing $LOGO" >&2; exit 1; }
 /bin/mkdir -p "${OUT:h}" "$RESOURCES"
 
+# A fresh clone has no built bundle, so create the metadata file before the
+# plutil edits below. Released builds set every user-visible key explicitly.
+if [ ! -f "$PLIST" ]; then
+    /bin/mkdir -p "$APP/Contents"
+    /usr/bin/plutil -create xml1 "$PLIST"
+    /usr/bin/plutil -insert CFBundleExecutable -string MacSide "$PLIST"
+    /usr/bin/plutil -insert CFBundleName -string MacSide "$PLIST"
+    /usr/bin/plutil -insert CFBundleDisplayName -string MacSide "$PLIST"
+    /usr/bin/plutil -insert CFBundlePackageType -string APPL "$PLIST"
+    /usr/bin/plutil -insert CFBundleInfoDictionaryVersion -string 6.0 "$PLIST"
+fi
+
 TMP="$(/usr/bin/mktemp -d /tmp/macside-app.XXXXXX)"
 trap '/bin/rm -rf "$TMP"' EXIT
 
