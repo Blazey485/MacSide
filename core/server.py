@@ -4250,6 +4250,25 @@ class MacSideHandler(BaseHTTPRequestHandler):
                 # exactly like a failed login so it can reach the lockout.
                 self.server.note_failure(ip)
                 self._log("%s sent an invalid token to /pair/status" % ip)
+            if not token or not (
+                DEVICE_SECRET_RE.fullmatch(token)
+                or hmac.compare_digest(token, self.server.token)
+            ):
+                # Pairing still needs a credential: the phone's own device
+                # secret (pending or approved) or the master token. Without
+                # this, an unauthenticated peer could burn CPU on every poll.
+                if not encrypted:
+                    self.server.note_failure(ip)
+                self._send_json(
+                    401,
+                    {
+                        "ok": False,
+                        "message": "A device secret is required for pairing status.",
+                        "crypto": public_crypto(),
+                    },
+                    {"WWW-Authenticate": AUTH_CHALLENGE},
+                )
+                return
             now = time.monotonic()
             too_fast = False
             seen = self.server._pair_status_seen

@@ -176,15 +176,20 @@ def get(path, headers=None):
 
 try:
     status, body = get("/pair/status")
+    check("unauthenticated poll is rejected", status == 401,
+          "%s %r" % (status, body))
+
+    device_headers = {"Authorization": "Bearer " + ("a" * 32)}
+    status, body = get("/pair/status", headers=device_headers)
     check("first poll succeeds", status == 200 and body.get("status") == "unknown",
           "%s %r" % (status, body))
 
-    status, body = get("/pair/status")
+    status, body = get("/pair/status", headers=device_headers)
     check("immediate second poll is throttled", status == 429,
           "%s %r" % (status, body))
 
     time.sleep(1.0)
-    status, body = get("/pair/status")
+    status, body = get("/pair/status", headers=device_headers)
     check("poll after the gap succeeds again", status == 200,
           "%s %r" % (status, body))
 
