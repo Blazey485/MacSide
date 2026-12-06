@@ -20,9 +20,30 @@ phone. It does not serve arbitrary files.
 Approved phones can run normal whitelisted buttons.
 
 These admin-only actions require the master token: `unlock`, `shutdown`,
-`restart`, `sleep`, `empty_trash`, `screenshot`, and `clipboard_get`. Script
-management, Terminal access, backups, device approval, and layout resets need
-it too.
+`restart`, `sleep`, `empty_trash`, `screenshot`, and `clipboard_get`.
+
+The master token is also required to **change** anything on the Mac: saving,
+editing, approving, or deleting scripts; enabling Terminal or typing commands
+(`/terminal`, `/terminal/enable`, `/terminal/save`); restoring backups
+(`/backup/restore`); resetting (`/reset`); clearing history or clips; approving,
+denying, revoking, or revoking-all devices; ping-phone; and screenshot
+copy/save/delete. The full factory reset in the native app needs a confirmation
+and is separate.
+
+Any **approved** phone — not necessarily the master token — can run normal
+whitelisted buttons, run phone-made scenes, save/delete phone-made scenes, add
+or remove custom apps, run saved scripts, manage its own clips and layout, send
+files, stage Mac→phone transfers, and save normal-layout changes.
+
+Read-only listings require any **approved** device, not the master token:
+`GET /actions`, `/status`, `/now-playing`, `/audio-outputs`, `/system-info`,
+`GET /clipboard`, `/activity`, `GET /installed-apps`, `/custom-apps`,
+`GET /scripts`, `GET /backup`, `/transfer`. `GET /devices` is admin-only.
+Because approved devices are trusted, an approved phone can read backups, script
+contents, clip lists, activity, and system info; only **restoring** a backup is
+master-token-only. `GET /clipboard` returns saved phone clips, not the Mac
+clipboard; reading the live Mac clipboard is the admin-only `clipboard_get`
+action.
 
 Phone-made scenes can only chain existing no-input buttons. They cannot include
 admin-only actions.
@@ -148,11 +169,14 @@ Requests that include encrypted secrets also send `enc:"rsa-oaep-sha256"` in the
 JSON body, with a matching `X-MacSide-Enc: rsa-oaep-sha256` header, which is
 validated.
 
-The panel uses WebCrypto when available and a built-in BigInt RSA-OAEP
-implementation otherwise, so auth still works on plain HTTP where
-`crypto.subtle` is restricted to secure origins. If both paths are unavailable,
-the panel shows an error and fails closed. There is no silent cleartext Bearer
-fallback.
+The panel always uses a built-in BigInt RSA-OAEP-SHA256 implementation; it does
+not call `crypto.subtle`. It needs `window.crypto.getRandomValues` (available on
+plain HTTP) for the OAEP seed and the per-request nonce, plus `BigInt`. If
+secure randomness, a public key, or `BigInt` is unavailable, the panel shows an
+error and **fails closed**; there is no silent cleartext Bearer fallback. The
+same app-layer encryption applies over HTTP or HTTPS; HTTPS adds transport
+encryption. (Service worker / Add to Home Screen needs a secure context and is a
+no-op on a plain-HTTP LAN.)
 
 The native Mac app also uses encrypted auth for admin calls.
 
@@ -205,6 +229,21 @@ script/style CSP built for the panel. HTTPS deployments also send
 `.state` and the app state folder are Git-ignored, and no secrets are committed.
 A CI workflow runs lint, server/crypto tests, shell syntax checks, and a secret
 scan on every push and weekly.
+
+**Run tests with isolated state.** `tests/test-server.py` uses the real
+`STATE_DIR` (`.state`) and `~/.macside` unless you isolate them. `MACSIDE_STATE_DIR`
+relocates only `.state`; `MACSIDE_HOME` is `~/.macside` with **no separate env
+override**, so `~/.macside` is **not** relocated by `MACSIDE_STATE_DIR`.
+`MacSideServer` startup can write `~/.macside/backup.json`, `~/.macside/backups/`,
+and `~/.macside/scripts`, and `device_status` can `save_devices` to
+`devices.json`; the test's in-memory cleanup does not undo disk writes. The test
+also injects a temporary `"b"*32` approved device. Prefer a throwaway `HOME`
+**and** `MACSIDE_STATE_DIR`:
+
+```bash
+HOME=$(mktemp -d) MACSIDE_STATE_DIR=$(mktemp -d) python3 tests/test-server.py
+HOME=$(mktemp -d) MACSIDE_STATE_DIR=$(mktemp -d) python3 tests/test-crypto.py
+```
 
 ## Runtime state
 

@@ -11,7 +11,11 @@ These routes are open:
 
 `GET /`, `/index.html`, `/panel.html`, `/panel.css`, `/panel.js`, `/logo.png`,
 `/Logo.png`, `/manifest.webmanifest`, `/sw.js`, `/favicon.ico`, `/health`,
-`/crypto`, `/pair/status`, and `POST /pair/request`.
+`/crypto`, and `POST /pair/request`.
+
+`GET /pair/status` needs no *full* token, but it is not anonymous: it requires a
+valid device secret or short-lived pairing code, is per-IP throttled and
+rate-limited, and an invalid supplied token counts toward lockout (see Details).
 
 Everything else needs auth. Endpoints marked **admin** need the master token.
 

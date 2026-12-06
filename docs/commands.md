@@ -51,6 +51,24 @@ zsh scripts/build-app.sh             # build universal app + bundled runtime
 zsh scripts/make-release.sh [out.zip]
 ```
 
+`build-app.sh` creates `MacSide.app/Contents/Info.plist` on a fresh clone (the
+`MacSide.app/` bundle is git-ignored); releases then set every key explicitly.
+On a fresh checkout `python3 -m compileall -q core`, `zsh -n scripts/*.sh`, and
+the tests below are what CI runs.
+
+## Tests
+
+```bash
+HOME=$(mktemp -d) MACSIDE_STATE_DIR=$(mktemp -d) python3 tests/test-server.py
+HOME=$(mktemp -d) MACSIDE_STATE_DIR=$(mktemp -d) python3 tests/test-crypto.py
+npm install --no-audit --no-fund && npm run lint
+```
+
+Use throwaway `HOME` **and** `MACSIDE_STATE_DIR`. `MACSIDE_STATE_DIR` relocates
+only `.state`; `~/.macside` (`MACSIDE_HOME`, no separate env) and `HOME`-based
+paths are not. The tests otherwise touch real `.state`, `~/.macside`, and inject
+a temporary `"b"*32` approved test device.
+
 ## Check your network
 
 ```bash

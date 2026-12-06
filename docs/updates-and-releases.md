@@ -53,6 +53,24 @@ Tagged releases typically publish:
 
 Verify downloads with `SHA256SUMS` when available. `curl` downloads help avoid some browser quarantine behavior; if macOS blocks a browser download, use **Open** via right-click or remove quarantine once as described in Quick start.
 
+## Building a release (CI)
+
+The `Release` workflow runs on `v*` tags (`release.yml`, `macos-latest`):
+`scripts/build-app.sh`, then `scripts/make-release.sh MacSide.zip` +
+`scripts/make-dmg.sh MacSide.dmg`, appends DMG to `SHA256SUMS`, refuses to
+publish if `MacSide.zip`, `MacSide.dmg`, or `SHA256SUMS` are missing, then
+`gh release` uploads with `MACSIDE_ALLOW_UNSIGNED:1`.
+
+- **Fresh clone builds work.** `MacSide.app/` is git-ignored; `build-app.sh`
+  creates `MacSide.app/Contents/Info.plist` before editing keys. A release that
+  failed with `Info.plist couldn't be opened because there is no such file`
+  was fixed by this; re-push the tag or re-run the workflow. (ObjC
+  `performSelector` `-Warc-performSelector-leaks` warnings are non-fatal.)
+- This community release is **unsigned** (`MACSIDE_ALLOW_UNSIGNED:1`); no Apple
+  Developer account is required. Signed/notarized distribution uses
+  `sign-and-notarize.sh` and `MACSIDE_TEAM_ID` (below).
+- `Security checks` is a separate workflow on `main`; it does not gate Release.
+
 ## Signed distribution
 
 Signed/notarized distribution requires Apple credentials and the repo’s signing scripts (see repo tooling). In-app verified updates require `MACSIDE_TEAM_ID` to be set/configured for strict checks.
