@@ -291,6 +291,8 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
 @property (nonatomic, strong) NSButton *popoverStopButton;
 
 @property (nonatomic, strong) id eventMonitor;
+// GCD signal sources for SIGTERM/SIGINT, kept alive for the app's lifetime.
+@property (nonatomic, strong) NSMutableArray *signalSources;
 @property (nonatomic, strong) NSTask *serverTask;
 @property (nonatomic, strong) NSPipe *serverPipe;
 @property (nonatomic, assign) BOOL tokenVisible;
@@ -394,6 +396,28 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
 
 - (void)applicationDidFinishLaunching:(NSNotification *)notification {
     (void)notification;
+    // Route SIGTERM/SIGINT through normal termination so stopServer runs.
+    // Without this, `kill <MacSide pid>` (SIGTERM) kills the app process
+    // outright and orphans the Python server (observed PPID 1, still
+    // listening on the port). GCD signal sources deliver on the main
+    // queue, so the handler can safely call [NSApp terminate:].
+    self.signalSources = [NSMutableArray array];
+    int signalsToHandle[] = {SIGTERM, SIGINT};
+    for (NSUInteger signalIndex = 0; signalIndex < 2; signalIndex++) {
+        int sig = signalsToHandle[signalIndex];
+        signal(sig, SIG_IGN);
+        dispatch_source_t source = dispatch_source_create(
+            DISPATCH_SOURCE_TYPE_SIGNAL, (unsigned long)sig, 0,
+            dispatch_get_main_queue());
+        if (!source) {
+            continue;
+        }
+        dispatch_source_set_event_handler(source, ^{
+            [NSApp terminate:nil];
+        });
+        dispatch_resume(source);
+        [self.signalSources addObject:source];
+    }
     [self applyPendingAppUpdate];
     [self buildMenu];
     [self installQuitShortcut];
