@@ -125,10 +125,11 @@ This tab also holds the token controls: **Reveal** shows the master token,
 
 #### Devices tab
 
-See trusted and pending devices, approve a pending phone, and remove or revoke
-access. Select an approved device and use the **Permissions** dropdown to grant
-**Admin (master)** access (full master-token rights) or set it back to
-**Standard device**.
+See trusted, spectate, admin, and pending devices, approve a pending phone, and
+remove or revoke access. Select an approved device and use the **Device
+permission** dropdown to set it to **Trusted** (default, normal buttons),
+**Spectate** (view-only; the server refuses its actions), or **Admin/master**
+(full master-token rights, confirmation required).
 
 Changes apply to the running server right away.
 

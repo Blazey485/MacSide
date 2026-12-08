@@ -166,6 +166,7 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
 @property (nonatomic, strong) NSTableView *deviceTable;
 @property (nonatomic, strong) NSButton *approveDeviceButton;
 @property (nonatomic, strong) NSButton *removeDeviceButton;
+@property (nonatomic, strong) NSPopUpButton *deviceStatusPopup;
 @property (nonatomic, strong) NSTextField *deviceStatus;
 @property (nonatomic, strong) NSTextField *deviceEmptyLabel;
 @property (nonatomic, strong) NSArray *devices;
@@ -3133,20 +3134,40 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
             NSDictionary *entry = entries[secret];
             NSString *name = entry[@"name"] ?: @"Unnamed device";
             NSInteger at = [entry[@"at"] integerValue];
+            // Mirror the server's normalization (status is the source of
+            // truth; a legacy role=admin still counts): pending rows are
+            // never trusted/spectate/admin whatever is stored.
+            NSString *permission = @"pending";
+            NSString *statusLabel = @"Pending";
+            if ([bucket isEqualToString:@"approved"]) {
+                NSString *stored = entry[@"status"];
+                if ([stored isEqualToString:@"spectate"]) {
+                    permission = @"spectate";
+                    statusLabel = @"Spectate";
+                } else if ([stored isEqualToString:@"admin"] ||
+                           [entry[@"role"] isEqualToString:@"admin"]) {
+                    permission = @"admin";
+                    statusLabel = @"Admin";
+                } else {
+                    permission = @"trusted";
+                    statusLabel = @"Trusted";
+                }
+            }
             [rows addObject:@{
                 @"secret": secret,
                 @"masked": [self maskedSecret:secret],
                 @"name": name,
                 @"at": @(at),
-                @"status": [bucket isEqualToString:@"approved"] ? @"Trusted" : @"Pending"
+                @"permission": permission,
+                @"status": statusLabel
             }];
         }
     }
     self.devices = [rows sortedArrayUsingComparator:^NSComparisonResult(NSDictionary *a, NSDictionary *b) {
-        NSString *sa = a[@"status"];
-        NSString *sb = b[@"status"];
-        if (![sa isEqualToString:sb]) {
-            return [sa isEqualToString:@"Trusted"] ? NSOrderedAscending : NSOrderedDescending;
+        BOOL aPending = [a[@"status"] isEqualToString:@"Pending"];
+        BOOL bPending = [b[@"status"] isEqualToString:@"Pending"];
+        if (aPending != bPending) {
+            return aPending ? NSOrderedDescending : NSOrderedAscending;
         }
         return [a[@"name"] compare:b[@"name"] options:NSCaseInsensitiveSearch];
     }];
@@ -3386,6 +3407,17 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
     BOOL pending = hasDevice && [self.selectedDevice[@"status"] isEqualToString:@"Pending"];
     self.approveDeviceButton.enabled = pending;
     self.approveDeviceButton.title = @"Approve device";
+    // Permission dropdown follows the selection; pending devices have no
+    // permission to change until approved (as Trusted).
+    self.deviceStatusPopup.enabled = hasDevice && !pending;
+    NSString *permission = self.selectedDevice[@"permission"] ?: @"trusted";
+    NSString *title = [permission isEqualToString:@"spectate"] ? @"Spectate"
+        : [permission isEqualToString:@"admin"] ? @"Admin/master"
+        : @"Trusted";
+    if (self.deviceStatusPopup) {
+        // Programmatic selection does not fire the action.
+        [self.deviceStatusPopup selectItemWithTitle:title];
+    }
 }
 
 // The server publishes a fresh RSA key each time it starts. Only the public
@@ -3672,8 +3704,12 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
     NSMutableDictionary *data = [self readDevicesFile];
     NSMutableDictionary *pending = data[@"pending"];
     NSMutableDictionary *approved = data[@"approved"];
-    NSDictionary *entry = pending[secret];
-    if (entry) {
+    NSDictionary *loadedEntry = pending[secret];
+    if (loadedEntry) {
+        // Approval always lands at Trusted, whatever the pending entry held.
+        NSMutableDictionary *entry = [loadedEntry mutableCopy];
+        entry[@"status"] = @"trusted";
+        entry[@"role"] = @"device";
         approved[secret] = entry;
         [pending removeObjectForKey:secret];
         [self writeDevicesFile:data];
@@ -3724,6 +3760,65 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
     } else {
         [self updateDeviceStatus:@"Device no longer exists."];
     }
+}
+
+- (void)deviceStatusPopupChanged:(NSPopUpButton *)sender {
+    if (!self.selectedDevice) {
+        [self updateDeviceButtons];
+        return;
+    }
+    BOOL pending = [self.selectedDevice[@"status"] isEqualToString:@"Pending"];
+    if (pending) {
+        [self updateDeviceButtons];
+        return;
+    }
+    // Capture the target and current permission before any modal/async work.
+    NSString *secret = self.selectedDevice[@"secret"];
+    NSString *name = self.selectedDevice[@"name"] ?: @"this device";
+    NSString *current = self.selectedDevice[@"permission"] ?: @"trusted";
+    NSString *title = [sender titleOfSelectedItem] ?: @"Trusted";
+    NSString *status = [title isEqualToString:@"Spectate"] ? @"spectate"
+        : [title isEqualToString:@"Admin/master"] ? @"admin"
+        : @"trusted";
+    if (!secret.length || [status isEqualToString:current]) {
+        [self updateDeviceButtons];
+        return;
+    }
+    if ([status isEqualToString:@"admin"] &&
+        ![self confirm:@"Make this device Admin/master?"
+                message:[NSString stringWithFormat:@"%@ will get full master-equivalent control of this Mac, including admin-only actions and device management. Only do this for your own device.", name]
+                     ok:@"Make admin"]) {
+        [self updateDeviceButtons];
+        return;
+    }
+    NSString *doneMessage = [NSString stringWithFormat:@"%@ is now %@.",
+        name, [status isEqualToString:@"admin"] ? @"Admin/master"
+            : [status isEqualToString:@"spectate"] ? @"Spectate (view only)"
+            : @"Trusted"];
+    if (self.serverTask) {
+        [self apiPost:@"/devices/status" body:@{@"secret": secret, @"status": status}
+           completion:^(NSDictionary *json) {
+               [self updateDeviceStatus:[json[@"ok"] boolValue] ? doneMessage : (json[@"message"] ?: @"Could not change device permission.")];
+               [self reloadDevices];
+           }];
+        return;
+    }
+    // Server stopped: edit devices.json directly, mirroring approve/remove.
+    NSMutableDictionary *data = [self readDevicesFile];
+    NSMutableDictionary *approved = data[@"approved"];
+    NSDictionary *existing = approved[secret];
+    if (![existing isKindOfClass:[NSDictionary class]]) {
+        [self updateDeviceStatus:@"Device no longer exists."];
+        [self reloadDevices];
+        return;
+    }
+    NSMutableDictionary *entry = [existing mutableCopy];
+    approved[secret] = entry;
+    entry[@"status"] = status;
+    entry[@"role"] = [status isEqualToString:@"admin"] ? @"admin" : @"device";
+    [self writeDevicesFile:data];
+    [self updateDeviceStatus:doneMessage];
+    [self reloadDevices];
 }
 
 #pragma mark - Updates and helpers
@@ -5341,6 +5436,25 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
     buttons.spacing = 8;
     [self markWrappableRow:buttons];
 
+    // Selected-device permission: the table's Status column shows the same
+    // value; this dropdown changes it for the selected approved device.
+    NSTextField *permissionLabel = [self label:@"Device permission:" size:12 bold:YES];
+    self.deviceStatusPopup = [[MacSidePopUpButton alloc] init];
+    self.deviceStatusPopup.translatesAutoresizingMaskIntoConstraints = NO;
+    [self.deviceStatusPopup addItemsWithTitles:@[@"Trusted", @"Spectate", @"Admin/master"]];
+    [self.deviceStatusPopup selectItemWithTitle:@"Trusted"];
+    self.deviceStatusPopup.target = self;
+    self.deviceStatusPopup.action = @selector(deviceStatusPopupChanged:);
+    self.deviceStatusPopup.toolTip = @"Trusted: normal approved device. Spectate: view only, cannot run anything. Admin/master: full control, including admin actions.";
+    self.deviceStatusPopup.enabled = NO;
+    NSTextField *permissionHint = [self label:@"Spectate can only view; Admin/master gets full control." size:11 bold:NO];
+    permissionHint.textColor = [NSColor secondaryLabelColor];
+    NSStackView *permissionRow = [NSStackView stackViewWithViews:@[permissionLabel, self.deviceStatusPopup, permissionHint]];
+    permissionRow.orientation = NSUserInterfaceLayoutOrientationHorizontal;
+    permissionRow.alignment = NSLayoutAttributeCenterY;
+    permissionRow.spacing = 8;
+    [self markWrappableRow:permissionRow];
+
     self.deviceTable = [[NSTableView alloc] init];
     self.deviceTable.translatesAutoresizingMaskIntoConstraints = NO;
     self.deviceTable.rowHeight = 28;
@@ -5390,7 +5504,7 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
     loginBox.spacing = 6;
     [self markWrappableRow:loginBox];
 
-    NSStackView *stack = [NSStackView stackViewWithViews:@[intro, buttons, tableScroll, self.deviceStatus, loginBox]];
+    NSStackView *stack = [NSStackView stackViewWithViews:@[intro, buttons, permissionRow, tableScroll, self.deviceStatus, loginBox]];
     stack.translatesAutoresizingMaskIntoConstraints = NO;
     stack.orientation = NSUserInterfaceLayoutOrientationVertical;
     stack.spacing = 12;

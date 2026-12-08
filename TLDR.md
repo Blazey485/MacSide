@@ -90,8 +90,10 @@ stops the server.
 The full window has:
 
 - **Devices** — approve pending phones; select a device and press **Remove
-  device** to revoke access, or **Revoke all** to disconnect every phone. Set
-  `MACSIDE_DEVICE_TTL_DAYS` to expire unused approvals.
+  device** to revoke access, or **Revoke all** to disconnect every phone. The
+  **Device permission** dropdown sets the selected phone to **Trusted**
+  (default), **Spectate** (view-only), or **Admin/master** (full control).
+  Set `MACSIDE_DEVICE_TTL_DAYS` to expire unused approvals.
 - **Updates** — **Check for updates**, install when offered, or enable
   automatic checks at launch. Token and device approvals are preserved. Updates
   verify the code signature and notarization with the expected Team ID

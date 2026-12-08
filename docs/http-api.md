@@ -18,7 +18,13 @@ valid device secret or short-lived pairing code, is per-IP throttled and
 rate-limited, and an invalid supplied token counts toward lockout (see Details).
 
 Everything else needs auth. Endpoints marked **admin** need the master token, or
-an approved device that was granted admin in the Mac app's Devices tab.
+an approved device whose Device permission is set to Admin/master in the Mac
+app's Devices tab. Approved-device permissions are **Trusted** (default:
+normal buttons, no admin), **Spectate** (read-only: data endpoints work,
+every POST that changes or runs something is `403`), and **Admin/master**
+(all admin checks pass). `GET /actions` reports both `role`
+(`admin`/`device`/`spectate`) and `device_status`
+(`admin`/`trusted`/`spectate`) for the calling device.
 
 ## Auth rules
 
@@ -64,7 +70,7 @@ an approved device that was granted admin in the Mac app's Devices tab.
 | `POST` | `/clipboard/clear` | **admin** clear all clips |
 | `GET` | `/backup` | current backup, timestamp, and older snapshots |
 | `POST` | `/backup/restore` | **admin** restore `{source:"auto"\|"history"\|"previous",name?}` or `{backup:{...}}` |
-| `GET` | `/actions` | role, crypto, groups, actions, scenes, layout; reload scripts |
+| `GET` | `/actions` | role + `device_status`, crypto, groups, actions, scenes, layout; reload scripts |
 | `POST` | `/action/<name>` | `{text?}`; secret `enc:"rsa-oaep-sha256"`; admin required for `unlock`, `sleep`, `shutdown`, `restart`, `empty_trash`, `screenshot`, `clipboard_get` |
 | `POST` | `/scene/<name>` | run a whitelisted scene with no admin-only steps; stops on first failure |
 | `POST` | `/scene/save` | `{name,label,icon,note,steps}` save/update a phone-made scene |
@@ -85,14 +91,16 @@ an approved device that was granted admin in the Mac app's Devices tab.
 | `GET` | `/devices` | **admin** pending+approved |
 | `POST` | `/pair/approve`, `/pair/deny`, `/pair/revoke` | **admin** `{secret}` (+`name?`) |
 | `POST` | `/devices/revoke-all` | **admin** disconnect every pending and approved phone |
-| `POST` | `/devices/role` | **admin** `{secret,role:"admin"\|"device"}` grant or remove master-equivalent access |
+| `POST` | `/devices/status` | **admin** `{secret,status:"trusted"\|"spectate"\|"admin"}` set device permission (pending devices `404`, unknown status `400`) |
+| `POST` | `/devices/role` | **admin** `{secret,role:"admin"\|"device"}` legacy alias: `admin` sets status admin, `device` sets status trusted |
 | `POST` | `/ping-phone` | **admin** `{message?}`; next phone `/status` poll rings the browser |
 | `GET` | `/screenshot/image` | **admin** staged PNG |
 | `POST` | `/screenshot/copy`, `/screenshot/save`, `/screenshot/delete` | **admin** screenshot choices |
 
 ## Details
 
-- `/pair/status` returns unknown, pending, or approved. It requires a valid
+- `/pair/status` returns unknown, pending, or the approved device's status
+  (`trusted`/`spectate`/`admin`). It requires a valid
   device secret or pairing code, so an unauthenticated peer cannot poll it.
   `/pair/request` takes `{secret,name}` and always creates a pending request; a
   QR/setup link can send its short-lived pairing code with the request, but the

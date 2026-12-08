@@ -19,15 +19,30 @@ phone. It does not serve arbitrary files.
 
 Approved phones can run normal whitelisted buttons.
 
-These admin-only actions require the master token: `unlock`, `shutdown`,
-`restart`, `sleep`, `empty_trash`, `screenshot`, and `clipboard_get`.
+These admin-only actions require the master token (or an Admin/master device,
+below): `unlock`, `shutdown`, `restart`, `sleep`, `empty_trash`, `screenshot`,
+and `clipboard_get`.
 
-An approved device can also be granted **full admin (master-equivalent)**
-access from the Mac app's **Devices → Permissions** dropdown. While set to
-Admin, that phone's saved device secret satisfies every admin check above —
-including Terminal, script management, backup restore, and device management —
-without retyping the master token. Set it back to **Standard**, or remove the
-device, to revoke that. Grant it only to a phone you fully trust.
+Every approved device has a permission **status**, changed from the Mac app's
+**Devices → Device permission** dropdown (or `POST /devices/status` by an
+admin). The status is stored in `devices.json` and survives restarts:
+
+- **Trusted** (default) — a normal paired device: whitelisted buttons,
+  scenes, scripts, clips, layout, file/transfer, but no admin-only actions.
+- **Spectate** — authenticated but view-only. The panel still loads
+  (`/actions`, `/status`, and other read endpoints), but the server rejects
+  every mutation from that device with `403`: actions, scenes, scripts,
+  Terminal, file/transfer/clipboard writes, layout, and backups.
+- **Admin/master** — full master-equivalent control. That device's saved
+  secret satisfies every admin check above — including Terminal, script
+  management, backup restore, and device management — without retyping the
+  master token. Setting Admin asks for confirmation on the Mac.
+
+Set a device back to Trusted, or remove it, to revoke elevated access.
+Demotion and revocation take effect on the very next request, including on
+an already-open keep-alive phone connection. Grant Admin only to a phone
+you fully trust. Pending devices have no status rights until approved, and
+approval always lands at Trusted.
 
 The master token (or an approved device promoted to Admin) is also required to
 **change** anything on the Mac: saving,
@@ -43,13 +58,14 @@ whitelisted buttons, run phone-made scenes, save/delete phone-made scenes, add
 or remove custom apps, run saved scripts, manage its own clips and layout, send
 files, stage Mac→phone transfers, and save normal-layout changes.
 
-Read-only listings require any **approved** device, not the master token:
-`GET /actions`, `/status`, `/now-playing`, `/audio-outputs`, `/system-info`,
-`GET /clipboard`, `/activity`, `GET /installed-apps`, `/custom-apps`,
-`GET /scripts`, `GET /backup`, `/transfer`. `GET /devices` is admin-only.
-Because approved devices are trusted, an approved phone can read backups, script
-contents, clip lists, activity, and system info; only **restoring** a backup is
-master-token-only. `GET /clipboard` returns saved phone clips, not the Mac
+Read-only listings require any **approved** device (Trusted, Spectate, or
+Admin), not the master token: `GET /actions`, `/status`, `/now-playing`,
+`/audio-outputs`, `/system-info`, `GET /clipboard`, `/activity`,
+`GET /installed-apps`, `/custom-apps`, `GET /scripts`, `/transfer`.
+`GET /backup` requires Trusted or Admin (not Spectate); `GET /devices` is
+admin-only. Because Trusted devices are trusted, a Trusted phone can read
+script contents, clip lists, activity, and system info; only **restoring** a
+backup is master-token-only. `GET /clipboard` returns saved phone clips, not the Mac
 clipboard; reading the live Mac clipboard is the admin-only `clipboard_get`
 action.
 
@@ -74,7 +90,11 @@ Keep these private:
 Clip notes are plain text on the Mac. Never store passwords or codes there.
 
 File transfers: phone uploads (`/file`) are saved to
-`~/Downloads/sent from phone/` (10 MB max, sanitized names). Mac→phone transfers
+`~/Downloads/sent from phone/` (10 MB max, sanitized names). The destination
+directory must resolve under `~/Downloads`, and files are created with
+`O_CREAT|O_EXCL|O_NOFOLLOW` (retrying as `name (1).ext`), so a planted
+symlink — at the folder or at a target filename — is never followed.
+Mac→phone transfers
 are staged as tokenized files with a short TTL, require auth, **constant-time
 token check**, and are cleared after download.
 
@@ -214,7 +234,14 @@ master token.
 
 - A pending device gets `403`.
 
-- A non-admin call gets `403`.
+- A non-admin call gets `403`. A Spectate device attempting any mutation
+  also gets `403` (with `"status": "spectate"`).
+
+- Except for the open, throttled `/pair/request`, POSTs are authenticated
+  from headers **before** the body is read, so unauthenticated peers cannot
+  make the server buffer multi-megabyte bodies. Auth results are cached
+  once per request (the encrypted token's nonce is single-use) and reset
+  per keep-alive connection request, so demote/revoke applies immediately.
 
 - An unknown route gets `404`.
 

@@ -139,9 +139,12 @@ passwords, codes, or private text, and reading it puts that content on the phone
 Approved devices can be removed one at a time, or all at once with **Revoke
 all** (master token) in the Devices view. Set `MACSIDE_DEVICE_TTL_DAYS` to make
 an unused approval expire automatically. On the Mac's **Devices** tab, the
-**Permissions** dropdown promotes an approved phone to **Admin (master)** —
-full master-token access without retyping the token — or back to
-**Standard device**.
+**Device permission** dropdown sets the selected phone's status: **Trusted**
+(default, normal buttons), **Spectate** (view-only — the panel loads but the
+server refuses every action/scene/script/file/clipboard change), or
+**Admin/master** (full master-token access without retyping the token;
+confirmation required). The table's Status column shows the same value, and
+changes apply to the running server immediately.
 
 Default pinned buttons on a fresh install: **Lock, Wi-Fi, Sleep**.
 Favorite more from **i** or Arrange. Saved layouts keep your choices.
