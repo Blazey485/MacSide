@@ -1741,6 +1741,13 @@
     pointer-events: none;
   }
 
+  /* Spectate devices: view-only. Buttons stay visible (and tappable, so
+     the guard message explains why) but are clearly dimmed. */
+  body.spectate .action,
+  body.spectate .scene-card {
+    opacity: .55;
+  }
+
   .scene-icon {
     grid-row: 1 / 4;
     width: 46px;

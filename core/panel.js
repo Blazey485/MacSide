@@ -145,6 +145,7 @@
 		status: null,
 		clockTimer: null,
 		role: "",
+		deviceStatus: "",
 		crypto: null,
 		terminal: false,
 		layout: {
@@ -330,6 +331,33 @@
 			"aria-label",
 			els.topFullscreen.title
 		);
+	}
+
+	// Spectate devices are authenticated by the server as read-only: the
+	// panel renders view-only (dimmed buttons, guard message on tap) and
+	// the server rejects every mutation regardless of this UI.
+	var SPECTATE_MESSAGE =
+		"Spectate mode: this device can view MacSide but cannot run or change anything.";
+
+	function isSpectate() {
+		return (
+			state.role === "spectate" ||
+			state.deviceStatus === "spectate"
+		);
+	}
+
+	function blockedBySpectate() {
+		if (!isSpectate()) {
+			return false;
+		}
+		setStatus("err", SPECTATE_MESSAGE);
+		return true;
+	}
+
+	function applySpectateUi() {
+		if (document.body) {
+			document.body.classList.toggle("spectate", isSpectate());
+		}
 	}
 
 	function renderTerminalButton() {
@@ -1474,6 +1502,15 @@
 		try {
 			var data = await api("/actions");
 			state.role = data.role || "device";
+			state.deviceStatus =
+				data.device_status ||
+				data.status ||
+				(state.role === "spectate"
+					? "spectate"
+					: state.role === "admin"
+						? "admin"
+						: "trusted");
+			applySpectateUi();
 			state.crypto = data.crypto || null;
 			state.terminal = !!data.terminal;
 			renderTerminalButton();
@@ -3105,6 +3142,10 @@
 				? data.scenes
 				: [];
 			state.role = data.role || state.role;
+			if (data.device_status) {
+				state.deviceStatus = data.device_status;
+			}
+			applySpectateUi();
 			renderScenesPage();
 		} catch (err) {
 			setStatus(
@@ -3292,6 +3333,9 @@
 	}
 
 	async function runScene(scene, card) {
+		if (blockedBySpectate()) {
+			return;
+		}
 		if (state.busy) {
 			return;
 		}
@@ -5392,6 +5436,9 @@
 	}
 
 	async function sendFilesToMac() {
+		if (blockedBySpectate()) {
+			return;
+		}
 		if (state.busy) {
 			return;
 		}
@@ -5794,6 +5841,9 @@
 	}
 
 	async function runAction(action, button) {
+		if (blockedBySpectate()) {
+			return;
+		}
 		if (state.busy) {
 			return;
 		}
@@ -6086,6 +6136,9 @@
 	}
 
 	async function saveLayout(successMessage) {
+		if (blockedBySpectate()) {
+			return;
+		}
 		var payload = {
 			order: state.actions.map(function (action) {
 				return action.name;

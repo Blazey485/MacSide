@@ -428,6 +428,328 @@ check("/status exposes the ping",
       server.system_status().get("phone_ping", {}).get("id") == state["id"],
       "%r" % (server.system_status().get("phone_ping"),))
 
+# ---------------------------------------------------------------------------
+# 9. Device statuses (trusted/spectate/admin), per-request auth cache,
+#    auth-before-body, and /file symlink safety
+# ---------------------------------------------------------------------------
+print("9. device statuses and auth cache")
+import base64 as _b64
+import http.client as _http_client
+import secrets as _secrets
+import socket as _socket
+import subprocess as _subprocess
+
+# Isolate devices.json so these tests never touch repo or app state.
+_state_tmp = Path(tempfile.mkdtemp(prefix="macside-devices-"))
+_orig_devices_file = server.DEVICES_FILE
+_orig_state_dir = server.STATE_DIR
+server.STATE_DIR = _state_tmp
+server.DEVICES_FILE = _state_tmp / "devices.json"
+_now = int(time.time())
+server.DEVICES_FILE.write_text(json.dumps({
+    "approved": {
+        "c" * 32: {"name": "TrustedDev", "at": _now, "last_seen": _now,
+                   "status": "trusted"},
+        "d" * 32: {"name": "SpectateDev", "at": _now, "last_seen": _now,
+                   "status": "spectate"},
+        "e" * 32: {"name": "LegacyAdmin", "at": _now, "last_seen": _now,
+                   "role": "admin"},
+        "0" * 32: {"name": "BogusStatus", "at": _now, "last_seen": _now,
+                   "status": "superuser"},
+    },
+    "pending": {
+        "f" * 32: {"name": "PendingDev", "at": _now, "last_seen": _now,
+                   "status": "admin"},
+    },
+}), encoding="utf-8")
+_loaded = server.load_devices()
+check("legacy role=admin survives load as status admin",
+      _loaded["approved"].get("e" * 32, {}).get("status") == "admin",
+      "%r" % (_loaded["approved"].get("e" * 32),))
+check("spectate status survives load",
+      _loaded["approved"].get("d" * 32, {}).get("status") == "spectate")
+check("bogus stored status normalizes to trusted",
+      _loaded["approved"].get("0" * 32, {}).get("status") == "trusted",
+      "%r" % (_loaded["approved"].get("0" * 32),))
+check("pending entry stored status is sanitized on load",
+      _loaded["pending"].get("f" * 32, {}).get("role") == "device",
+      "%r" % (_loaded["pending"].get("f" * 32),))
+
+_test_actions = {
+    "hello_test": {"label": "Hello", "group": "Test", "icon": "x",
+                   "cmd": ["/usr/bin/true"], "done": "ok"},
+    "unlock": {"label": "Unlock", "group": "Test", "icon": "x",
+               "cmd": ["/usr/bin/true"], "done": "ok"},
+}
+srv2 = server.MacSideServer(
+    ("127.0.0.1", 0), TOKEN, _test_actions, {},
+    devices=_loaded, allowed_ips=set(),
+    layout=server.load_layout(), allow_terminal=True,
+)
+check("pending device_status is 'pending' (pair/status contract)",
+      srv2.device_status("f" * 32) == "pending",
+      srv2.device_status("f" * 32))
+check("spectate device_status", srv2.device_status("d" * 32) == "spectate")
+check("legacy admin device_status", srv2.device_status("e" * 32) == "admin")
+port2 = srv2.server_address[1]
+thread2 = threading.Thread(
+    target=srv2.serve_forever, kwargs={"poll_interval": 0.1})
+thread2.daemon = True
+thread2.start()
+base2 = "http://127.0.0.1:%d" % port2
+
+
+def kget(path, headers=None):
+    request = urllib.request.Request(base2 + path, headers=headers or {})
+    try:
+        with urllib.request.urlopen(request, timeout=5) as response:
+            return response.status, json.loads(response.read().decode())
+    except urllib.error.HTTPError as exc:
+        return exc.code, json.loads(exc.read().decode())
+
+
+def kpost(path, headers, body=b"{}"):
+    request = urllib.request.Request(
+        base2 + path, data=body, headers=headers, method="POST")
+    try:
+        with urllib.request.urlopen(request, timeout=5) as response:
+            return response.status, json.loads(response.read().decode())
+    except urllib.error.HTTPError as exc:
+        return exc.code, json.loads(exc.read().decode())
+
+
+def bearer(secret):
+    return {"Authorization": "Bearer " + secret, "X-MacSide-CLI": "1",
+            "Content-Type": "application/json"}
+
+
+try:
+    trusted_h = bearer("c" * 32)
+    spectate_h = bearer("d" * 32)
+    admindev_h = bearer("e" * 32)
+    admin_h = bearer(TOKEN)
+
+    status, body = kget("/actions", spectate_h)
+    check("spectate can load /actions",
+          status == 200 and body.get("role") == "spectate"
+          and body.get("device_status") == "spectate", "%s %r" % (status, body))
+    status, body = kget("/status", spectate_h)
+    check("spectate can load /status", status == 200, "%s %r" % (status, body))
+    status, body = kget("/backup", spectate_h)
+    check("spectate cannot download /backup", status == 403,
+          "%s %r" % (status, body))
+
+    status, body = kpost("/action/hello_test", trusted_h)
+    check("trusted can run a normal action", status == 200 and body.get("ok"),
+          "%s %r" % (status, body))
+    status, body = kpost("/action/unlock", trusted_h)
+    check("trusted cannot run an admin action", status == 403,
+          "%s %r" % (status, body))
+    status, body = kpost("/action/unlock", admindev_h)
+    check("admin-status device can run an admin action",
+          status == 200 and body.get("ok"), "%s %r" % (status, body))
+
+    for path, payload in (
+        ("/action/hello_test", b"{}"),
+        ("/scene/whatever", b"{}"),
+        ("/scripts", b'{"filename":"x.sh","content":"#!/bin/zsh\\necho x\\n"}'),
+        ("/terminal", b'{"mode":"blank"}'),
+        ("/clipboard", b'{"text":"nope"}'),
+        ("/transfer", b'{"name":"x","data":"eA=="}'),
+        ("/layout", b'{"order":[],"hidden":[],"pinned":[]}'),
+    ):
+        status, body = kpost(path, spectate_h, payload)
+        check("spectate POST %s is denied" % path, status == 403,
+              "%s %r" % (status, body))
+
+    # /file: spectate denied before the body is even read (small body here;
+    # the raw-socket check below covers the not-read-at-all property).
+    file_body = json.dumps(
+        {"name": "hello.txt",
+         "data": _b64.b64encode(b"hello file").decode()}).encode()
+    status, body = kpost("/file", spectate_h, file_body)
+    check("spectate POST /file is denied", status == 403,
+          "%s %r" % (status, body))
+
+    status, body = kpost(
+        "/devices/status", admin_h,
+        json.dumps({"secret": "f" * 32, "status": "admin"}).encode())
+    check("pending device cannot be promoted", status == 404,
+          "%s %r" % (status, body))
+    status, body = kpost(
+        "/devices/status", admin_h,
+        json.dumps({"secret": "c" * 32, "status": "bogus"}).encode())
+    check("unknown device status is rejected", status == 400,
+          "%s %r" % (status, body))
+    status, body = kpost(
+        "/devices/status", trusted_h,
+        json.dumps({"secret": "c" * 32, "status": "spectate"}).encode())
+    check("non-admin cannot set device status", status == 403,
+          "%s %r" % (status, body))
+
+    # Auth-before-body: headers only, no body bytes sent. The server must
+    # answer 401 immediately rather than wait to read a 10 MB body.
+    raw_sock = _socket.create_connection(("127.0.0.1", port2), timeout=5)
+    raw_sock.sendall(
+        b"POST /file HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Type: application/json\r\n"
+        b"Content-Length: 10000000\r\nConnection: close\r\n\r\n")
+    raw_sock.settimeout(5)
+    response = b""
+    try:
+        while b"\r\n\r\n" not in response:
+            chunk = raw_sock.recv(4096)
+            if not chunk:
+                break
+            response += chunk
+    except _socket.timeout:
+        pass
+    raw_sock.close()
+    check("unauthenticated large-body POST is rejected before body read",
+          b" 401 " in response.split(b"\r\n")[0] or response.startswith(b"HTTP/1.1 401"),
+          "%r" % (response[:80],))
+
+    # Encrypted token checked twice within one request (/backup calls
+    # _require_auth then reads the role): the one-time nonce must only be
+    # consumed once, so this is a single 200, not 200-then-401 garbage.
+    server._init_secret_crypto()
+    _priv = _state_tmp / "key.pem"
+    _pub = _state_tmp / "pub.pem"
+    _priv.write_bytes(server.RSA_PRIVATE_PEM)
+    _subprocess.run(
+        [server.OPENSSL_BIN, "pkey", "-in", str(_priv), "-pubout",
+         "-out", str(_pub)], check=True, capture_output=True)
+
+    def encrypted_headers(token_value):
+        message = ("%s\n%d\n%s" % (
+            token_value, int(time.time()), _secrets.token_hex(16))).encode()
+        cipher = _subprocess.run(
+            [server.OPENSSL_BIN, "pkeyutl", "-encrypt", "-pubin",
+             "-inkey", str(_pub), "-pkeyopt", "rsa_padding_mode:oaep",
+             "-pkeyopt", "rsa_oaep_md:sha256", "-pkeyopt", "rsa_mgf1_md:sha256"],
+            input=message, capture_output=True, check=True).stdout
+        return {"X-MacSide-Auth": _b64.b64encode(cipher).decode(),
+                "X-MacSide-Enc": "rsa-oaep-sha256"}
+
+    status, body = kget("/backup", encrypted_headers(TOKEN))
+    check("encrypted admin token survives double auth check in one request",
+          status == 200 and body.get("role") == "admin",
+          "%s %r" % (status, body))
+
+    # Keep-alive immediacy on ONE connection: admin ok; no-token 401;
+    # bogus 401; demoted admin loses /devices (403) but keeps /status
+    # (200); revoked device gets 401 — all without reconnecting.
+    conn = _http_client.HTTPConnection("127.0.0.1", port2, timeout=5)
+
+    def conn_get(path, secret=None):
+        headers = {"X-MacSide-CLI": "1"} if secret else {}
+        if secret:
+            headers["Authorization"] = "Bearer " + secret
+        conn.request("GET", path, headers=headers)
+        resp = conn.getresponse()
+        return resp.status, json.loads(resp.read().decode())
+
+    def conn_post(path, secret, payload):
+        conn.request(
+            "POST", path, body=json.dumps(payload),
+            headers={"Authorization": "Bearer " + secret,
+                     "X-MacSide-CLI": "1", "Content-Type": "application/json"})
+        resp = conn.getresponse()
+        return resp.status, json.loads(resp.read().decode())
+
+    status, _ = conn_get("/devices", TOKEN)
+    check("keep-alive: admin /devices 200", status == 200, "%s" % status)
+    status, _ = conn_get("/actions")
+    check("keep-alive: no token 401", status == 401, "%s" % status)
+    status, _ = conn_get("/actions", "z" * 32)
+    check("keep-alive: bogus token 401", status == 401, "%s" % status)
+    status, _ = conn_get("/devices", TOKEN)
+    check("keep-alive: admin again 200 (failures cleared)", status == 200,
+          "%s" % status)
+    status, _ = conn_post("/devices/status", TOKEN,
+                          {"secret": "e" * 32, "status": "trusted"})
+    check("demote admin device to trusted", status == 200, "%s" % status)
+    status, _ = conn_get("/devices", "e" * 32)
+    check("demoted device immediately loses admin (403)", status == 403,
+          "%s" % status)
+    status, _ = conn_get("/status", "e" * 32)
+    check("demoted device keeps /status (200)", status == 200, "%s" % status)
+    status, body = conn_get("/actions", "e" * 32)
+    check("demoted device reports trusted status",
+          body.get("device_status") == "trusted", "%r" % (body,))
+    status, _ = conn_post("/pair/revoke", TOKEN, {"secret": "e" * 32})
+    check("revoke demoted device", status == 200, "%s" % status)
+    status, _ = conn_get("/status", "e" * 32)
+    check("revoked device immediately 401 on same connection",
+          status == 401, "%s" % status)
+    conn.close()
+
+    # Status set through the endpoint persists across load_devices().
+    persisted = server.load_devices()
+    check("endpoint-set status persists in devices.json",
+          persisted["pending"].get("f" * 32, {}).get("status") == "trusted"
+          and "e" * 32 not in persisted["approved"],
+          "%r" % (persisted,))
+    status, body = kpost(
+        "/devices/status", admin_h,
+        json.dumps({"secret": "c" * 32, "status": "spectate"}).encode())
+    check("promote trusted to spectate via endpoint", status == 200
+          and body.get("status") == "spectate", "%s %r" % (status, body))
+    status, body = kget("/actions", trusted_h)
+    check("newly spectate device is read-only immediately",
+          body.get("role") == "spectate", "%s %r" % (status, body))
+    status, body = kpost(
+        "/devices/status", admin_h,
+        json.dumps({"secret": "c" * 32, "status": "trusted"}).encode())
+    check("restore spectate device to trusted", status == 200,
+          "%s %r" % (status, body))
+
+    # /file against a temp HOME: normal upload works, a symlinked
+    # destination directory is refused, and a dangling symlink at the
+    # target name is never written through.
+    _orig_home = os.environ.get("HOME")
+    _fake_home = Path(tempfile.mkdtemp(prefix="macside-home-"))
+    os.environ["HOME"] = str(_fake_home)
+    try:
+        downloads = _fake_home / "Downloads"
+        downloads.mkdir(parents=True)
+        status, body = kpost("/file", trusted_h, file_body)
+        saved = downloads / "sent from phone" / "hello.txt"
+        check("trusted /file upload saves under Downloads",
+              status == 200 and saved.read_bytes() == b"hello file",
+              "%s %r" % (status, body))
+
+        escape_target = _fake_home / "escape.txt"
+        (downloads / "sent from phone" / "evil.txt").symlink_to(escape_target)
+        evil_body = json.dumps(
+            {"name": "evil.txt",
+             "data": _b64.b64encode(b"pwned").decode()}).encode()
+        status, body = kpost("/file", trusted_h, evil_body)
+        check("dangling-symlink /file target is not written through",
+              not escape_target.exists()
+              and (downloads / "sent from phone" / "evil (1).txt").exists(),
+              "%s %r escape=%s" % (status, body, escape_target.exists()))
+
+        elsewhere = _fake_home / "elsewhere"
+        elsewhere.mkdir()
+        linkdir = downloads / "sent from phone"
+        linkdir.rename(_fake_home / "real-sent")
+        linkdir.symlink_to(elsewhere, target_is_directory=True)
+        status, body = kpost("/file", trusted_h, file_body)
+        check("symlinked /file destination directory is refused",
+              status == 400 and not (elsewhere / "hello.txt").exists(),
+              "%s %r" % (status, body))
+    finally:
+        if _orig_home is None:
+            os.environ.pop("HOME", None)
+        else:
+            os.environ["HOME"] = _orig_home
+finally:
+    srv2.shutdown()
+    srv2.server_close()
+    thread2.join(5)
+    server.DEVICES_FILE = _orig_devices_file
+    server.STATE_DIR = _orig_state_dir
+
 print()
 if failures:
     print("FAILED: %s" % ", ".join(failures))

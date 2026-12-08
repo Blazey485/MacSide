@@ -131,6 +131,14 @@ BACKUP_KEY_FILE = STATE_DIR / "backup-key"
 BACKUP_SIG_RE = re.compile(r"^[0-9a-f]{64}$")
 BACKUP_META_KEYS = ("label", "group", "icon", "note", "timeout", "confirm")
 DEVICES_FILE = STATE_DIR / "devices.json"
+# Device permission model (approved devices only; "status" is the single
+# source of truth, the legacy "role" key in devices.json is derived from it):
+#   trusted  - normal paired device: whitelisted actions, no admin actions
+#   spectate - authenticated read-only: can load the panel/status, server
+#              rejects every mutation (actions, scenes, scripts, terminal,
+#              file/transfer/clipboard writes, admin endpoints)
+#   admin    - master-equivalent device: admin actions and device management
+DEVICE_STATUSES = ("trusted", "spectate", "admin")
 LAYOUT_FILE = STATE_DIR / "layout.json"
 UI_FILE = STATE_DIR / "ui.json"
 TERMINAL_FLAG = STATE_DIR / "allow_terminal"
@@ -2472,6 +2480,24 @@ def device_expired(entry, now=None):
     return seen > 0 and now - seen > DEVICE_TTL_SECONDS
 
 
+def normalized_device_status(entry):
+    """Single source of truth for an approved entry's permission.
+
+    An explicit valid "status" wins; a legacy "role": "admin" (written by
+    the old /devices/role endpoint, which load_devices used to drop) still
+    maps to admin; anything else is trusted. Never validates pending
+    entries — callers check the bucket first.
+    """
+    if not isinstance(entry, dict):
+        return "trusted"
+    status = entry.get("status")
+    if status in DEVICE_STATUSES:
+        return status
+    if entry.get("role") == "admin":
+        return "admin"
+    return "trusted"
+
+
 def load_devices():
     """Load paired devices. Bad entries are skipped, never fatal."""
     data = {"pending": {}, "approved": {}}
@@ -2506,7 +2532,22 @@ def load_devices():
                 last_seen = int(entry.get("last_seen") or at)
             except (TypeError, ValueError):
                 last_seen = at
-            clean = {"name": name, "at": at, "last_seen": last_seen, "status": entry.get("status", "trusted")}
+            # Pending entries carry no rights whatever their stored status
+            # says (device_status() returns "pending" by bucket); approved
+            # entries are normalized so status/role survive a reload and a
+            # hand-edited bogus status cannot mint privileges.
+            status = (
+                normalized_device_status(entry)
+                if bucket == "approved"
+                else "trusted"
+            )
+            clean = {
+                "name": name,
+                "at": at,
+                "last_seen": last_seen,
+                "status": status,
+                "role": "admin" if status == "admin" else "device",
+            }
             if device_expired(clean, now):
                 continue
             data[bucket][secret] = clean
@@ -3662,7 +3703,11 @@ class MacSideServer(ThreadingHTTPServer):
                 if now - int(entry.get("saved_seen") or 0) > 3600:
                     entry["saved_seen"] = now
                     save_devices(self.devices)
-                return entry.get("status", "trusted") or "trusted"
+                return normalized_device_status(entry)
+            if bucket == "pending" and known:
+                # /pair/status polls this exact string; pending devices have
+                # no trusted/spectate/admin rights whatever is stored.
+                return "pending"
             return "unknown"
 
     def device_name(self, secret):
@@ -3894,6 +3939,8 @@ class MacSideServer(ThreadingHTTPServer):
                 "name": name,
                 "at": int(time.time()),
                 "last_seen": int(time.time()),
+                "status": "trusted",
+                "role": "device",
             }
             bucket = "approved" if auto_approve else "pending"
             self.devices[bucket][secret] = entry
@@ -3912,6 +3959,11 @@ class MacSideServer(ThreadingHTTPServer):
                 if name:
                     entry = dict(entry)
                     entry["name"] = name
+                # Approval always lands at the lowest rights level, whatever
+                # a pending entry claimed in devices.json.
+                entry = dict(entry)
+                entry["status"] = "trusted"
+                entry["role"] = "device"
                 self.devices["approved"][secret] = entry
                 save_devices(self.devices)
                 return True, "approved"
@@ -3929,12 +3981,23 @@ class MacSideServer(ThreadingHTTPServer):
 
     def list_devices(self):
         with self._devices_lock:
-            def pack(bucket):
+            def pack(bucket, bucket_name):
+                def status_of(entry):
+                    if bucket_name == "pending":
+                        return "pending"
+                    return normalized_device_status(entry)
+
                 return [
                     {
                         "secret": secret,
                         "masked": mask_secret(secret),
                         "name": entry.get("name", ""),
+                        "status": status_of(entry),
+                        "role": (
+                            "admin"
+                            if status_of(entry) == "admin"
+                            else "device"
+                        ),
                         "at": entry.get("at", 0),
                         "last_seen": entry.get("last_seen", entry.get("at", 0)),
                         "expires_at": (
@@ -3946,8 +4009,8 @@ class MacSideServer(ThreadingHTTPServer):
                     }
                     for secret, entry in bucket.items()
                 ]
-            pending = pack(self.devices["pending"])
-            approved = pack(self.devices["approved"])
+            pending = pack(self.devices["pending"], "pending")
+            approved = pack(self.devices["approved"], "approved")
         pending.sort(key=lambda item: item["at"])
         approved.sort(key=lambda item: item["at"])
         return pending, approved
@@ -3968,7 +4031,11 @@ class MacSideServer(ThreadingHTTPServer):
             if bucket != "approved" or not known:
                 return "device"
             entry = self.devices["approved"].get(known) or {}
-            return "admin" if entry.get("role") == "admin" else "device"
+            return (
+                "admin"
+                if normalized_device_status(entry) == "admin"
+                else "device"
+            )
 
     def set_device_role(self, secret, role):
         """Grant or remove master-equivalent rights. Returns (ok, role)."""
@@ -3981,10 +4048,15 @@ class MacSideServer(ThreadingHTTPServer):
             entry = self.devices["approved"].get(known)
             if not isinstance(entry, dict):
                 return False, "Device not found."
+            # Keep the legacy role key in sync with the status source of
+            # truth (admin <-> admin, device <-> trusted) so older builds
+            # or hand edits cannot resurrect dropped privileges on reload.
             if role == "admin":
+                entry["status"] = "admin"
                 entry["role"] = "admin"
             else:
-                entry.pop("role", None)
+                entry["status"] = "trusted"
+                entry["role"] = "device"
             save_devices(self.devices)
         return True, role
 
@@ -4000,6 +4072,7 @@ class MacSideServer(ThreadingHTTPServer):
             if not isinstance(entry, dict):
                 return False, "Device not found."
             entry["status"] = status
+            entry["role"] = "admin" if status == "admin" else "device"
             save_devices(self.devices)
         return True, status
 
@@ -4151,7 +4224,10 @@ class MacSideHandler(BaseHTTPRequestHandler):
         self.send_header("X-Content-Type-Options", "nosniff")
         self.send_header("Referrer-Policy", "no-referrer")
         self.send_header("Content-Security-Policy", "default-src 'none'; frame-ancestors 'none'")
-        if close:
+        # _close_after_send is set by do_POST while a request body is still
+        # unread (rejected before buffering it): the connection must close
+        # so the unread bytes are not parsed as the next keep-alive request.
+        if close or getattr(self, "_close_after_send", False):
             self.send_header("Connection", "close")
             self.close_connection = True
         for key, value in (extra_headers or {}).items():
@@ -4349,7 +4425,39 @@ class MacSideHandler(BaseHTTPRequestHandler):
                 continue
         return False
 
+    def _reset_request_state(self):
+        """Clear per-request auth state exactly once per HTTP request.
+
+        The handler object lives for the whole TCP connection (HTTP/1.1
+        keep-alive), so auth results must be cached *within* a request (the
+        encrypted token carries a one-time nonce: decrypting it twice in
+        one request fails as a replay) but must not leak into the next
+        request on the same connection (promote/demote/revoke must take
+        effect immediately on an already-open phone connection).
+        """
+        self._auth_level_cached = None
+        self._actor = None
+        self._device_status = None
+        self._supplied_token_ready = False
+        self._supplied_token_value = ""
+        self._close_after_send = False
+
+    def handle_one_request(self):
+        self._reset_request_state()
+        return super().handle_one_request()
+
     def _supplied_token(self):
+        # Cache within the request: several handlers (and /pair/status)
+        # consult the token more than once, and the encrypted form can
+        # only be decrypted/verified once per nonce.
+        if getattr(self, "_supplied_token_ready", False):
+            return self._supplied_token_value
+        value = self._supplied_token_uncached()
+        self._supplied_token_value = value
+        self._supplied_token_ready = True
+        return value
+
+    def _supplied_token_uncached(self):
         scheme = self.headers.get("X-MacSide-Enc")
         encrypted = self.headers.get(AUTH_HEADER, "")
         if encrypted:
@@ -4376,18 +4484,18 @@ class MacSideHandler(BaseHTTPRequestHandler):
         return header[7:].strip()
 
     def _auth_level(self):
-        """Return 'admin', 'device', or None (after sending an error).
+        """Return 'admin', 'device', 'spectate', or None (error sent).
 
-        The encrypted auth header has a one-time nonce, so a request may only
-        decrypt it once. Cache the result for handlers that check auth twice.
-        Per-request reset: the handler lives for the whole TCP connection (HTTP/1.1
-        keep-alive), so we clear the cached auth level at the start of each request
-        so that revoke/demote/promote takes effect immediately even on an active
-        phone connection.
+        Cached per request (see _reset_request_state): the encrypted auth
+        header has a one-time nonce, so a request may only decrypt it once,
+        while the next keep-alive request on this connection must
+        re-evaluate revoke/demote/promote immediately. A failed evaluation
+        caches False so a second check in the same request neither
+        re-decrypts nor sends a second response.
         """
-        self._auth_level_cached = None
-        self._actor = None
         cached = getattr(self, "_auth_level_cached", None)
+        if cached is False:
+            return None
         if cached is not None:
             return cached
         ip = self._client_ip()
@@ -4402,6 +4510,7 @@ class MacSideHandler(BaseHTTPRequestHandler):
                 },
                 {"Retry-After": str(wait)},
             )
+            self._auth_level_cached = False
             return None
 
         self._actor = "Phone"
@@ -4417,6 +4526,7 @@ class MacSideHandler(BaseHTTPRequestHandler):
                 },
                 {"WWW-Authenticate": AUTH_CHALLENGE},
             )
+            self._auth_level_cached = False
             return None
 
         try:
@@ -4429,13 +4539,21 @@ class MacSideHandler(BaseHTTPRequestHandler):
         if is_admin:
             self.server.clear_failures(ip)
             self._actor = "Mac admin"
+            self._device_status = "admin"
             self._auth_level_cached = "admin"
             return "admin"
 
         status = self.server.device_status(supplied)
-        if status == "approved" or status == "trusted":
+        if status in DEVICE_STATUSES:
             self.server.clear_failures(ip)
             self._actor = self.server.device_name(supplied)
+            self._device_status = status
+            if status == "admin":
+                self._auth_level_cached = "admin"
+                return "admin"
+            if status == "spectate":
+                self._auth_level_cached = "spectate"
+                return "spectate"
             self._auth_level_cached = "device"
             return "device"
         if status == "pending":
@@ -4447,6 +4565,7 @@ class MacSideHandler(BaseHTTPRequestHandler):
                     "message": "Waiting for approval on the Mac.",
                 },
             )
+            self._auth_level_cached = False
             return None
 
         self.server.note_failure(ip)
@@ -4460,6 +4579,7 @@ class MacSideHandler(BaseHTTPRequestHandler):
             },
             {"WWW-Authenticate": AUTH_CHALLENGE},
         )
+        self._auth_level_cached = False
         return None
 
     def _require_auth(self):
@@ -4477,7 +4597,34 @@ class MacSideHandler(BaseHTTPRequestHandler):
             return False
         return True
 
+    def _require_non_spectate(self):
+        """Authenticated and allowed to mutate: admin or trusted device.
+
+        Spectate devices keep every read endpoint (status/actions/panel)
+        but the server — not just the phone UI — rejects actions, scenes,
+        scripts, terminal, file/transfer/clipboard writes and layout
+        changes from them.
+        """
+        level = self._auth_level()
+        if level is None:
+            return False
+        if level == "spectate":
+            self._send_json(
+                403,
+                {
+                    "ok": False,
+                    "status": "spectate",
+                    "message": (
+                        "This device is in Spectate mode: it can view MacSide "
+                        "but cannot run or change anything."
+                    ),
+                },
+            )
+            return False
+        return True
+
     def do_GET(self):
+        self._reset_request_state()
         if not self._client_allowed():
             self._log("%s blocked by client allowlist" % self._client_ip())
             self._send_json(
@@ -4619,7 +4766,9 @@ class MacSideHandler(BaseHTTPRequestHandler):
             return
 
         if path == "/backup":
-            if not self._require_auth():
+            # A backup bundles script contents; view-only spectate devices
+            # do not get it (trusted devices keep the previous behaviour).
+            if not self._require_non_spectate():
                 return
             try:
                 auto_at = int(BACKUP_FILE.stat().st_mtime)
@@ -4726,6 +4875,17 @@ class MacSideHandler(BaseHTTPRequestHandler):
                 {
                     "ok": True,
                     "role": level,
+                    # trusted/spectate/admin for devices, admin for the
+                    # master token; the phone renders spectate as view-only
+                    # (the server enforces it regardless).
+                    "device_status": getattr(self, "_device_status", None)
+                    or (
+                        "admin"
+                        if level == "admin"
+                        else "spectate"
+                        if level == "spectate"
+                        else "trusted"
+                    ),
                     "crypto": public_crypto(),
                     "terminal": bool(self.server.allow_terminal),
                     "groups": self.server.groups,
@@ -4770,6 +4930,7 @@ class MacSideHandler(BaseHTTPRequestHandler):
         self._send_json(404, {"ok": False, "message": "Not found."})
 
     def do_POST(self):
+        self._reset_request_state()
         if not self._client_allowed():
             self._log("%s blocked by client allowlist" % self._client_ip())
             self._send_json(
@@ -4804,6 +4965,7 @@ class MacSideHandler(BaseHTTPRequestHandler):
         is_pair_admin = path in ("/pair/approve", "/pair/deny", "/pair/revoke")
         is_revoke_all = path == "/devices/revoke-all"
         is_device_role = path == "/devices/role"
+        is_device_status = path == "/devices/status"
         if (
             not is_action
             and not is_scene
@@ -4826,6 +4988,7 @@ class MacSideHandler(BaseHTTPRequestHandler):
             and not is_pair_admin
             and not is_revoke_all
             and not is_device_role
+            and not is_device_status
         ):
             self._send_json(
                 404, {"ok": False, "message": "Not found."}, close=True
@@ -4870,6 +5033,52 @@ class MacSideHandler(BaseHTTPRequestHandler):
             )
             return
 
+        # Authenticate from headers BEFORE buffering the body (except the
+        # deliberately open, throttled /pair/request): large-body endpoints
+        # (/file 14 MB, /transfer, /backup/restore) used to make every
+        # unauthenticated LAN peer read-then-discard megabytes per request.
+        # A rejection here leaves the body unread, so _close_after_send
+        # closes the connection instead of letting those bytes be parsed
+        # as the next keep-alive request. Successful checks are cached
+        # per-request, so the downstream handler checks do not re-decrypt
+        # the one-time nonce.
+        if path != "/pair/request":
+            is_admin_endpoint = (
+                is_pair_admin
+                or is_revoke_all
+                or is_device_role
+                or is_device_status
+                or is_ping
+                or is_reset
+                or is_activity
+                or is_clip_clear
+                or is_backup
+                or is_scripts
+                or is_shot
+                or is_terminal
+                or is_terminal_set
+                or is_terminal_save
+            )
+            is_mutating_endpoint = (
+                is_action
+                or is_scene
+                or is_custom
+                or is_layout
+                or is_file
+                or is_transfer
+                or is_clip
+            )
+            self._close_after_send = length > 0
+            if is_admin_endpoint:
+                if not self._require_admin():
+                    return
+            elif is_mutating_endpoint:
+                if not self._require_non_spectate():
+                    return
+            elif not self._require_auth():
+                return
+            self._close_after_send = False
+
         try:
             raw = self.rfile.read(length) if length else b""
         except OSError:
@@ -4910,6 +5119,12 @@ class MacSideHandler(BaseHTTPRequestHandler):
             if not self._require_admin():
                 return
             self._device_role(raw)
+            return
+
+        if is_device_status:
+            if not self._require_admin():
+                return
+            self._device_status_post(raw)
             return
 
         if is_ping:
@@ -5337,7 +5552,37 @@ class MacSideHandler(BaseHTTPRequestHandler):
             {
                 "ok": True,
                 "role": result,
+                "status": "admin" if result == "admin" else "trusted",
                 "message": "Device permission updated.",
+            },
+        )
+
+    def _device_status_post(self, raw):
+        payload, error = self._parse_json_object(raw)
+        if error:
+            self._send_json(400, {"ok": False, "message": error})
+            return
+        secret = payload.get("secret")
+        if not isinstance(secret, str) or not DEVICE_SECRET_RE.fullmatch(secret):
+            self._send_json(400, {"ok": False, "message": "Invalid device secret."})
+            return
+        status = payload.get("status")
+        ok, result = self.server.set_device_status(secret, status)
+        if not ok:
+            code = 400 if result == "Unknown status." else 404
+            self._send_json(code, {"ok": False, "message": result})
+            return
+        self._log(
+            "%s set device %s status to %s"
+            % (self._client_ip(), mask_secret(secret), result)
+        )
+        self._send_json(
+            200,
+            {
+                "ok": True,
+                "status": result,
+                "role": "admin" if result == "admin" else "device",
+                "message": "Device status updated.",
             },
         )
 
@@ -5470,29 +5715,68 @@ class MacSideHandler(BaseHTTPRequestHandler):
             )
             return
 
-        # Avoid overwriting: append (1), (2), ... if needed.
-        dest = dest_dir / name
-        if dest.exists():
-            stem = dest.stem
-            suffix = dest.suffix
-            i = 1
-            while True:
-                candidate = dest_dir / ("%s (%d)%s" % (stem, i, suffix))
-                if not candidate.exists():
-                    dest = candidate
-                    break
-                i += 1
-                if i > 999:
-                    self._send_json(
-                        500, {"ok": False, "message": "Too many files with that name."}
-                    )
-                    return
-
+        # Symlink escape guard: the resolved destination directory must
+        # stay under the resolved ~/Downloads. A symlinked "sent from
+        # phone" (or Downloads component) pointing elsewhere is refused
+        # outright instead of being followed.
         try:
-            dest.write_bytes(file_bytes)
-        except OSError as exc:
+            downloads_resolved = (Path.home() / "Downloads").resolve()
+            dest_resolved = dest_dir.resolve()
+            under_downloads = (
+                dest_resolved == downloads_resolved / "sent from phone"
+                or downloads_resolved in dest_resolved.parents
+            )
+        except OSError:
+            under_downloads = False
+        if not under_downloads:
             self._send_json(
-                500, {"ok": False, "message": "Could not save file: %s" % exc}
+                400,
+                {
+                    "ok": False,
+                    "message": "Destination folder is a symlink. Remove it on the Mac first.",
+                },
+            )
+            return
+
+        # Avoid overwriting and never follow a symlink at the target:
+        # O_CREAT|O_EXCL|O_NOFOLLOW fails for an existing file AND for a
+        # dangling symlink, so retrying with (1), (2), ... names can
+        # neither clobber a file nor write through a planted link.
+        dest = None
+        stem, suffix = os.path.splitext(name)
+        for i in range(0, 1000):
+            candidate_name = name if i == 0 else "%s (%d)%s" % (stem, i, suffix)
+            candidate = dest_dir / candidate_name
+            try:
+                fd = os.open(
+                    candidate,
+                    os.O_CREAT | os.O_EXCL | os.O_WRONLY | getattr(os, "O_NOFOLLOW", 0),
+                    0o600,
+                )
+            except FileExistsError:
+                continue
+            except OSError as exc:
+                self._send_json(
+                    500, {"ok": False, "message": "Could not save file: %s" % exc}
+                )
+                return
+            try:
+                with os.fdopen(fd, "wb") as handle:
+                    handle.write(file_bytes)
+            except OSError as exc:
+                try:
+                    candidate.unlink()
+                except OSError:
+                    pass
+                self._send_json(
+                    500, {"ok": False, "message": "Could not save file: %s" % exc}
+                )
+                return
+            dest = candidate
+            break
+        if dest is None:
+            self._send_json(
+                500, {"ok": False, "message": "Too many files with that name."}
             )
             return
 
