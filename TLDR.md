@@ -201,7 +201,10 @@ the same tab.
 - **Lock / Wi-Fi / Bluetooth / Sleep** are pinned on Home by default.
 - **Unlock, Sleep, Shut down, Restart, Empty trash, Screenshot, and Read
   clipboard** need the master token (admin). Approved phones can still use
-  normal whitelisted buttons; scenes cannot chain admin-only actions.
+  normal whitelisted buttons; scenes cannot chain admin-only actions. You can
+  also promote an approved phone to **Admin (master)** with the Mac app's
+  **Devices → Permissions** dropdown, giving it full master-token rights
+  without retyping the token (set it back to **Standard** to revoke).
 - The token is encrypted with RSA-OAEP and SHA-256 (MGF1-SHA256) before the phone
   sends it, so a Wi-Fi sniffer cannot reuse it; each request also has a one-time
   nonce. If encryption is unavailable the panel shows an error instead of
@@ -211,8 +214,9 @@ the same tab.
 - Scripts are validated and pinned by SHA-256; a file edited outside MacSide must
   be approved in **Settings → Manage scripts** before it becomes a button.
   Backups are signed with a private key, and importing an unsigned or edited
-  backup is refused. **Devices → Revoke all** disconnects every phone at once.
-  HTTPS is optional with `--tls-cert` / `--tls-key` or a TLS reverse proxy.
+  backup is refused. **Devices → Revoke all** disconnects every phone at once,
+  and removing or demoting a device removes any admin grant. HTTPS is optional
+  with `--tls-cert` / `--tls-key` or a TLS reverse proxy.
 - Tap a button's **i** badge to run it, favorite/pin it to Home, hide it, or
   cancel. **Settings → Arrange buttons** reorders, pins, hides, or restores
   buttons too. Layout is shared and saved.

@@ -130,14 +130,18 @@ can opt in to confirmation.
 **Unlock**, **Sleep**, **Screenshot**, **Empty trash**, **Restart**,
 **Shut down**, **Read clipboard**, **Backup restore**, **Terminal**, and script
 management require the master token (admin). Approved phones can still run
-ordinary buttons.
+ordinary buttons, and one promoted to **Admin (master)** by the Mac app can use
+the admin buttons with its own saved device secret.
 
 **Read clipboard** shows a warning first: the Mac clipboard can contain
 passwords, codes, or private text, and reading it puts that content on the phone.
 
 Approved devices can be removed one at a time, or all at once with **Revoke
 all** (master token) in the Devices view. Set `MACSIDE_DEVICE_TTL_DAYS` to make
-an unused approval expire automatically.
+an unused approval expire automatically. On the Mac's **Devices** tab, the
+**Permissions** dropdown promotes an approved phone to **Admin (master)** —
+full master-token access without retyping the token — or back to
+**Standard device**.
 
 Default pinned buttons on a fresh install: **Lock, Wi-Fi, Sleep**.
 Favorite more from **i** or Arrange. Saved layouts keep your choices.

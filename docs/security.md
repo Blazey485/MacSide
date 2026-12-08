@@ -22,7 +22,15 @@ Approved phones can run normal whitelisted buttons.
 These admin-only actions require the master token: `unlock`, `shutdown`,
 `restart`, `sleep`, `empty_trash`, `screenshot`, and `clipboard_get`.
 
-The master token is also required to **change** anything on the Mac: saving,
+An approved device can also be granted **full admin (master-equivalent)**
+access from the Mac app's **Devices → Permissions** dropdown. While set to
+Admin, that phone's saved device secret satisfies every admin check above —
+including Terminal, script management, backup restore, and device management —
+without retyping the master token. Set it back to **Standard**, or remove the
+device, to revoke that. Grant it only to a phone you fully trust.
+
+The master token (or an approved device promoted to Admin) is also required to
+**change** anything on the Mac: saving,
 editing, approving, or deleting scripts; enabling Terminal or typing commands
 (`/terminal`, `/terminal/enable`, `/terminal/save`); restoring backups
 (`/backup/restore`); resetting (`/reset`); clearing history or clips; approving,

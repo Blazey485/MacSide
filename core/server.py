@@ -2506,7 +2506,7 @@ def load_devices():
                 last_seen = int(entry.get("last_seen") or at)
             except (TypeError, ValueError):
                 last_seen = at
-            clean = {"name": name, "at": at, "last_seen": last_seen}
+            clean = {"name": name, "at": at, "last_seen": last_seen, "status": entry.get("status", "trusted")}
             if device_expired(clean, now):
                 continue
             data[bucket][secret] = clean
@@ -3662,7 +3662,8 @@ class MacSideServer(ThreadingHTTPServer):
                 if now - int(entry.get("saved_seen") or 0) > 3600:
                     entry["saved_seen"] = now
                     save_devices(self.devices)
-            return bucket or "unknown"
+                return entry.get("status", "trusted") or "trusted"
+            return "unknown"
 
     def device_name(self, secret):
         with self._devices_lock:
@@ -3959,6 +3960,48 @@ class MacSideServer(ThreadingHTTPServer):
             self.devices["approved"].clear()
             save_devices(self.devices)
         return count
+
+    def device_role(self, secret):
+        """Return 'admin' for a promoted approved device, else 'device'."""
+        with self._devices_lock:
+            bucket, known = self._match_device_unlocked(secret)
+            if bucket != "approved" or not known:
+                return "device"
+            entry = self.devices["approved"].get(known) or {}
+            return "admin" if entry.get("role") == "admin" else "device"
+
+    def set_device_role(self, secret, role):
+        """Grant or remove master-equivalent rights. Returns (ok, role)."""
+        if role not in ("admin", "device"):
+            return False, "Unknown permission."
+        with self._devices_lock:
+            bucket, known = self._match_device_unlocked(secret)
+            if bucket != "approved" or not known:
+                return False, "Device not found."
+            entry = self.devices["approved"].get(known)
+            if not isinstance(entry, dict):
+                return False, "Device not found."
+            if role == "admin":
+                entry["role"] = "admin"
+            else:
+                entry.pop("role", None)
+            save_devices(self.devices)
+        return True, role
+
+    def set_device_status(self, secret, status):
+        """Set device status. Returns (ok, status)."""
+        if status not in ("trusted", "spectate", "admin"):
+            return False, "Unknown status."
+        with self._devices_lock:
+            bucket, known = self._match_device_unlocked(secret)
+            if bucket != "approved" or not known:
+                return False, "Device not found."
+            entry = self.devices["approved"].get(known)
+            if not isinstance(entry, dict):
+                return False, "Device not found."
+            entry["status"] = status
+            save_devices(self.devices)
+        return True, status
 
     def pair_limited(self, ip):
         now = time.monotonic()
@@ -4337,7 +4380,13 @@ class MacSideHandler(BaseHTTPRequestHandler):
 
         The encrypted auth header has a one-time nonce, so a request may only
         decrypt it once. Cache the result for handlers that check auth twice.
+        Per-request reset: the handler lives for the whole TCP connection (HTTP/1.1
+        keep-alive), so we clear the cached auth level at the start of each request
+        so that revoke/demote/promote takes effect immediately even on an active
+        phone connection.
         """
+        self._auth_level_cached = None
+        self._actor = None
         cached = getattr(self, "_auth_level_cached", None)
         if cached is not None:
             return cached
@@ -4384,7 +4433,7 @@ class MacSideHandler(BaseHTTPRequestHandler):
             return "admin"
 
         status = self.server.device_status(supplied)
-        if status == "approved":
+        if status == "approved" or status == "trusted":
             self.server.clear_failures(ip)
             self._actor = self.server.device_name(supplied)
             self._auth_level_cached = "device"
@@ -4754,6 +4803,7 @@ class MacSideHandler(BaseHTTPRequestHandler):
         is_ping = path == "/ping-phone"
         is_pair_admin = path in ("/pair/approve", "/pair/deny", "/pair/revoke")
         is_revoke_all = path == "/devices/revoke-all"
+        is_device_role = path == "/devices/role"
         if (
             not is_action
             and not is_scene
@@ -4775,6 +4825,7 @@ class MacSideHandler(BaseHTTPRequestHandler):
             and path != "/pair/request"
             and not is_pair_admin
             and not is_revoke_all
+            and not is_device_role
         ):
             self._send_json(
                 404, {"ok": False, "message": "Not found."}, close=True
@@ -4853,6 +4904,12 @@ class MacSideHandler(BaseHTTPRequestHandler):
                     "message": "Revoked %d device(s)." % count,
                 },
             )
+            return
+
+        if is_device_role:
+            if not self._require_admin():
+                return
+            self._device_role(raw)
             return
 
         if is_ping:
@@ -5256,6 +5313,33 @@ class MacSideHandler(BaseHTTPRequestHandler):
         if not isinstance(payload, dict):
             return None, "Body must be a JSON object."
         return payload, None
+
+    def _device_role(self, raw):
+        payload, error = self._parse_json_object(raw)
+        if error:
+            self._send_json(400, {"ok": False, "message": error})
+            return
+        secret = payload.get("secret")
+        if not isinstance(secret, str) or not DEVICE_SECRET_RE.fullmatch(secret):
+            self._send_json(400, {"ok": False, "message": "Invalid device secret."})
+            return
+        role = payload.get("role")
+        ok, result = self.server.set_device_role(secret, role)
+        if not ok:
+            self._send_json(404, {"ok": False, "message": result})
+            return
+        self._log(
+            "%s set device %s permission to %s"
+            % (self._client_ip(), mask_secret(secret), result)
+        )
+        self._send_json(
+            200,
+            {
+                "ok": True,
+                "role": result,
+                "message": "Device permission updated.",
+            },
+        )
 
     def _snapshot_backup(self):
         """Auto-save after a change; a backup failure never fails the action."""

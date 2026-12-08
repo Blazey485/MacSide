@@ -17,7 +17,8 @@ These routes are open:
 valid device secret or short-lived pairing code, is per-IP throttled and
 rate-limited, and an invalid supplied token counts toward lockout (see Details).
 
-Everything else needs auth. Endpoints marked **admin** need the master token.
+Everything else needs auth. Endpoints marked **admin** need the master token, or
+an approved device that was granted admin in the Mac app's Devices tab.
 
 ## Auth rules
 
@@ -84,6 +85,7 @@ Everything else needs auth. Endpoints marked **admin** need the master token.
 | `GET` | `/devices` | **admin** pending+approved |
 | `POST` | `/pair/approve`, `/pair/deny`, `/pair/revoke` | **admin** `{secret}` (+`name?`) |
 | `POST` | `/devices/revoke-all` | **admin** disconnect every pending and approved phone |
+| `POST` | `/devices/role` | **admin** `{secret,role:"admin"\|"device"}` grant or remove master-equivalent access |
 | `POST` | `/ping-phone` | **admin** `{message?}`; next phone `/status` poll rings the browser |
 | `GET` | `/screenshot/image` | **admin** staged PNG |
 | `POST` | `/screenshot/copy`, `/screenshot/save`, `/screenshot/delete` | **admin** screenshot choices |
@@ -107,8 +109,8 @@ Everything else needs auth. Endpoints marked **admin** need the master token.
 
 - `/scene/save` and `/scene/delete` need their named JSON fields.
 
-- Admin-only buttons are refused for approved devices, and scenes cannot chain
-  them.
+- Admin-only buttons are refused for approved devices unless the Mac granted
+  that device admin in the Devices tab, and scenes cannot chain them.
 
 - For CLI and older integrations, a plain
   `Authorization: Bearer <TOKEN_OR_DEVICE_SECRET>` must include
