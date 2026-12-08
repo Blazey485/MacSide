@@ -260,6 +260,13 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
 @property (nonatomic, strong) NSTimer *pairRequestTimer;
 @property (nonatomic, strong) NSMutableSet<NSString *> *promptedPairRequests;
 @property (nonatomic) BOOL pairingPromptVisible;
+// YES while any app-modal NSAlert is on screen (see runModalAlert:). The 2 s
+// devices/pairing timers must not fire during a modal: reloadDevices during
+// a modal runloop reloads the table mid-confirmation and does SMAppService
+// IPC on the main thread, and the pairing watcher could stack a second
+// modal alert on top of the first — both read as a frozen app with an
+// invisible alert trapping every click.
+@property (nonatomic) BOOL modalAlertVisible;
 @property (nonatomic, strong) NSTask *keepAwakeTask;
 @property (nonatomic, strong) NSTextField *keepAwakeStatus;
 @property (nonatomic) BOOL responsiveLayoutPending;
@@ -3111,6 +3118,12 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
 }
 
 - (void)reloadDevices {
+    // No table reloads (or SMAppService IPC via refreshLaunchAtLoginUI)
+    // while a modal alert is running; timers are paused then anyway, and
+    // runModalAlert refreshes the tab after the modal closes.
+    if (self.modalAlertVisible) {
+        return;
+    }
     NSString *selectedSecret = self.selectedDevice[@"secret"];
     NSDictionary *data = [self readDevicesFile];
     NSMutableArray *rows = [NSMutableArray array];
@@ -3178,7 +3191,9 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
 }
 
 - (void)checkForPairingRequests {
-    if (!self.serverTask || self.serverStarting || self.pairingPromptVisible) {
+    // Never prompt on top of another modal (checked before a secret is
+    // marked as prompted, so the request is still offered afterwards).
+    if (!self.serverTask || self.serverStarting || self.pairingPromptVisible || self.modalAlertVisible) {
         return;
     }
     NSDictionary *data = [self readDevicesFile];
@@ -3213,11 +3228,9 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
     [alert addButtonWithTitle:@"Not now"];
     // Ask from the menu bar too: bring the alert forward without forcing the
     // full control-center window open over whatever the user is doing.
-    if (self.popover && self.popover.isShown) {
-        [self.popover close];
-    }
-    [NSApp activateIgnoringOtherApps:YES];
-    NSModalResponse response = [alert runModal];
+    // Route through runModalAlert so timers pause and modals cannot stack
+    // (it also closes the popover and activates the app).
+    NSModalResponse response = [self runModalAlert:alert];
     self.pairingPromptVisible = NO;
 
     __weak typeof(self) weakSelf = self;
@@ -3265,6 +3278,9 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
 }
 
 - (void)pollDevices {
+    if (self.modalAlertVisible) {
+        return;
+    }
     // Only refresh while the Devices tab is actually visible.
     if (!self.tabs) {
         return;
@@ -3672,16 +3688,22 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
     if (!self.selectedDevice) {
         return;
     }
+    // Capture the target BEFORE the confirmation modal: a devices refresh
+    // during/after the modal must never retarget the removal at whatever
+    // happens to be selected when the user clicks Remove.
     BOOL pending = [self.selectedDevice[@"status"] isEqualToString:@"Pending"];
+    NSString *secret = self.selectedDevice[@"secret"];
+    if (!secret.length) {
+        return;
+    }
     NSString *name = self.selectedDevice[@"name"] ?: @"this device";
-    NSString *target = [NSString stringWithFormat:@"%@ (%@)", name, [self maskedSecret:self.selectedDevice[@"secret"]]];
+    NSString *target = [NSString stringWithFormat:@"%@ (%@)", name, [self maskedSecret:secret]];
     NSString *message = pending
         ? [NSString stringWithFormat:@"Deny the pending request from %@?", target]
         : [NSString stringWithFormat:@"Remove %@ from trusted devices? It will need to pair again.", target];
     if (![self confirm:@"Remove device" message:message ok:@"Remove"]) {
         return;
     }
-    NSString *secret = self.selectedDevice[@"secret"];
     NSString *path = pending ? @"/pair/deny" : @"/pair/revoke";
 
     if (self.serverTask) {
@@ -4359,6 +4381,20 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
 }
 
 - (NSModalResponse)runModalAlert:(NSAlert *)alert {
+    // Never stack a second app-modal alert on top of the first (e.g. a
+    // pairing prompt or a Wi-Fi alert firing while a confirmation is up):
+    // the user then sees one alert while the other traps every click and
+    // Cmd+Q, which reads as a frozen app. Safe default: act as Cancel;
+    // showAlert callers ignore the return value and the underlying state
+    // (server auto-start, logs) has already happened before the alert.
+    if (self.modalAlertVisible) {
+        return NSAlertSecondButtonReturn;
+    }
+    self.modalAlertVisible = YES;
+    BOOL devicesTimerWasRunning = self.devicesRefreshTimer != nil;
+    BOOL pairTimerWasRunning = self.pairRequestTimer != nil;
+    [self stopDevicesRefreshTimer];
+    [self stopPairRequestWatcher];
     // Popovers float above normal windows; if one is open while a modal alert
     // runs, the alert can be hidden behind it. Close it first.
     if (self.popover && self.popover.isShown) {
@@ -4368,7 +4404,17 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
     if (self.window) {
         [self.window makeKeyAndOrderFront:nil];
     }
-    return [alert runModal];
+    NSModalResponse response = [alert runModal];
+    self.modalAlertVisible = NO;
+    if (pairTimerWasRunning) {
+        [self startPairRequestWatcher];
+    }
+    if (devicesTimerWasRunning && self.window.isVisible) {
+        // Also reloads devices, so anything a timer would have shown during
+        // the modal appears now that the modal is gone.
+        [self refreshTabContent];
+    }
+    return response;
 }
 
 - (void)showAlert:(NSString *)title message:(NSString *)message {
