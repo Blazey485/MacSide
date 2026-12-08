@@ -456,9 +456,12 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
 // center when the optional window had been closed.
 - (BOOL)applicationShouldHandleReopen:(NSApplication *)sender hasVisibleWindows:(BOOL)flags {
     (void)sender;
-    if (!flags || !self.window.isVisible) {
-        [self openControlCenter];
-    }
+    (void)flags;
+    // Always bring the control center forward on a reopen (Finder icon,
+    // Spotlight, second `open`): the window may be visible yet on another
+    // Space or behind a fullscreen app, which is exactly the "launched but
+    // nothing appeared" report.
+    [self openControlCenter];
     return YES;
 }
 
@@ -1317,6 +1320,14 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
 }
 
 - (void)openControlCenter {
+    // Switch to a regular app BEFORE building the window (verified on
+    // macOS 27 against a fullscreen Terminal Space): a window first created
+    // while the app is still an Accessory agent is placed on whichever Space
+    // is active — a fullscreen app's Space, where a normal-level window sits
+    // behind the fullscreen content and is invisible on Desktop 1. A Regular
+    // app's first window is created on the normal desktop Space, and
+    // activating the app then switches to that Space with the window front.
+    [NSApp setActivationPolicy:NSApplicationActivationPolicyRegular];
     [self ensureControlCenterWindow];
     [self.popover close];
     // An accessory app's windows do not reliably become key, so the first click
@@ -1325,9 +1336,11 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
     //
     // Keep the control center a normal window-level app; elevated windows
     // covered system dialogs and sat above other apps' full-screen content.
+    // collectionBehavior stays Managed (set in buildWindow): no
+    // CanJoinAllSpaces/MoveToActiveSpace, which would instead pin the window
+    // to every Space or drag it onto the fullscreen Space.
     self.window.level = NSNormalWindowLevel;
     [self refreshTabContent];
-    [NSApp setActivationPolicy:NSApplicationActivationPolicyRegular];
     [self.window makeKeyAndOrderFront:nil];
     [self.window orderFrontRegardless];
     [self.window makeKeyWindow];
@@ -1774,10 +1787,16 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
     if (!options.count) {
         [options addObject:@"No networks marked safe"];
     }
-    for (NSPopUpButton *popup in @[self.safeNetworksPopup, self.popoverSafeNetworksPopup]) {
-        if (!popup) {
-            continue;
-        }
+    // NB: an @[...] literal containing a nil element throws, so filter first.
+    // safeNetworksPopup only exists once the window is built.
+    NSMutableArray<NSPopUpButton *> *popups = [NSMutableArray array];
+    if (self.safeNetworksPopup) {
+        [popups addObject:self.safeNetworksPopup];
+    }
+    if (self.popoverSafeNetworksPopup) {
+        [popups addObject:self.popoverSafeNetworksPopup];
+    }
+    for (NSPopUpButton *popup in popups) {
         NSString *selected = [self trim:popup.titleOfSelectedItem];
         [popup removeAllItems];
         [popup addItemsWithTitles:options];
@@ -4285,7 +4304,21 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
     self.headerStatus.stringValue = state;
     self.popoverStatus.stringValue = state;
     self.popoverStatus.toolTip = string ?: @"";
-    for (NSTextField *field in @[self.serverStatus, self.headerStatus, self.popoverStatus]) {
+    // NB: an @[...] literal containing a nil element throws. Before the
+    // window is built serverStatus/headerStatus are nil, and this method is
+    // called from applicationDidFinishLaunching before openControlCenter —
+    // the exception aborted launch setup and the window never opened.
+    NSMutableArray<NSTextField *> *statusFields = [NSMutableArray array];
+    if (self.serverStatus) {
+        [statusFields addObject:self.serverStatus];
+    }
+    if (self.headerStatus) {
+        [statusFields addObject:self.headerStatus];
+    }
+    if (self.popoverStatus) {
+        [statusFields addObject:self.popoverStatus];
+    }
+    for (NSTextField *field in statusFields) {
         [field setAccessibilityLabel:@"Server status"];
         [field setAccessibilityValue:state];
     }
