@@ -1472,12 +1472,31 @@
 		}
 	}
 
+	// /pair/status reports the device's permission once approved
+	// ("trusted"/"spectate"/"admin"); older servers reported the bucket
+	// name "approved". Accept all of them — checking only for "approved"
+	// meant approval never auto-connected with the status field present
+	// and the user had to refresh the page by hand.
+	function pairStatusIsApproved(status) {
+		return (
+			status === "approved" ||
+			status === "trusted" ||
+			status === "spectate" ||
+			status === "admin"
+		);
+	}
+
 	function startPairPolling() {
 		stopPairPolling();
-		state.pairPoll = setInterval(async function () {
+		var pollInFlight = false;
+		async function checkPairStatus() {
+			if (pollInFlight) {
+				return;
+			}
+			pollInFlight = true;
 			try {
 				var data = await api("/pair/status");
-				if (data.status === "approved") {
+				if (pairStatusIsApproved(data.status)) {
 					stopPairPolling();
 					state.pendingConnect = true;
 					els.lockError.textContent =
@@ -1492,10 +1511,19 @@
 						"Access was denied or revoked. Request access again if you still need it."
 					);
 				}
+				// "pending" (or anything unrecognised): keep waiting.
 			} catch (err) {
 				// Keep waiting: offline or rate-limited is not a denial.
+			} finally {
+				pollInFlight = false;
 			}
-		}, 3000);
+		}
+		// Check right away (approval may already have happened between the
+		// request being sent and polling starting), then keep checking
+		// every 3 seconds until the Mac approves or denies. The server
+		// throttles this endpoint per IP, so this stays cheap.
+		checkPairStatus();
+		state.pairPoll = setInterval(checkPairStatus, 3000);
 	}
 
 	async function loadActions() {

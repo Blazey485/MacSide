@@ -635,6 +635,25 @@ try:
           status == 200 and body.get("role") == "admin",
           "%s %r" % (status, body))
 
+    # /pair/status contract the panel polls while waiting for approval:
+    # granular approved statuses (the panel auto-connects on any of them),
+    # and "pending" for a not-yet-approved device. Calls are >0.75 s apart
+    # for the endpoint's per-IP throttle.
+    status, body = kget("/pair/status", trusted_h)
+    check("/pair/status reports trusted for an approved device",
+          status == 200 and body.get("status") == "trusted",
+          "%s %r" % (status, body))
+    time.sleep(0.8)
+    status, body = kget("/pair/status", bearer("f" * 32))
+    check("/pair/status reports pending before approval",
+          status == 200 and body.get("status") == "pending",
+          "%s %r" % (status, body))
+    time.sleep(0.8)
+    status, body = kget("/pair/status", spectate_h)
+    check("/pair/status reports spectate for a spectate device",
+          status == 200 and body.get("status") == "spectate",
+          "%s %r" % (status, body))
+
     # Keep-alive immediacy on ONE connection: admin ok; no-token 401;
     # bogus 401; demoted admin loses /devices (403) but keeps /status
     # (200); revoked device gets 401 — all without reconnecting.
