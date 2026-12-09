@@ -10,6 +10,7 @@
   <a href="https://github.com/Blazey485/MacSide/releases/latest/download/MacSide.dmg"><img src="https://img.shields.io/badge/Download-MacSide.dmg-2ea44f?style=for-the-badge&amp;logo=apple" alt="Download MacSide.dmg" /></a>
   <a href="https://github.com/Blazey485/MacSide/releases/latest"><img src="https://img.shields.io/badge/Release-latest-blue?style=for-the-badge&amp;logo=github" alt="Latest release" /></a>
   <a href="#quick-start"><img src="https://img.shields.io/badge/Start-here-7c3aed?style=for-the-badge&amp;logo=rocket" alt="Quick start" /></a>
+  <a href="TLDR.md"><img src="https://img.shields.io/badge/TL%3BDR-0ea5e9?style=for-the-badge&amp;logo=rocket" alt="TL;DR" /></a>
 </p>
 
 <p>
@@ -69,6 +70,8 @@ internet. macOS only; Windows is unsupported.
 
 > [!NOTE]
 > **See how to install:** open the [install guide](INSTALL.md) for step-by-step setup.
+>
+> **Short version:** [TL;DR](TLDR.md) — the whole setup on one page.
 
 ## What you can do
 
@@ -87,7 +90,7 @@ center — **50+ features** across phone controls, Mac-to-phone/phone-to-Mac fil
 
 Plus on the Mac side: **7 control-center tabs** (Server, Devices, Updates,
 Helpers, Permissions, Themes, Wi-Fi), menu-bar popover, **Send to phone** (file/folder picker, drag-drop, zip), QR + pairing code reveal,
-device approval, auto-start on safe Wi-Fi, 6 themes, backup/restore with history,
+device approval, auto-start on safe Wi-Fi, 14 themes, backup/restore with history,
 activity stats, clips, screenshot staging, and Run in Terminal.
 
 ## Guides
@@ -97,6 +100,8 @@ Guides are split for **App users** (MacSide.app/DMG) and **Developers/ZIP/termin
 | | Guide | What it covers |
 |---|---|---|
 | 📚 | **[Docs index](docs/README.md)** | All guides, split by audience. |
+| ⚡ | **[TL;DR](TLDR.md)** | The whole setup on one page. Start here if you're in a hurry. |
+| 📥 | **[Install guide](INSTALL.md)** | Download badges, step-by-step install, and stop/fix notes. |
 | 🚀 | **[Quick start](docs/quick-start.md)** | Install, start the server, pair your phone (App users). |
 | 🎛️ | **[Using the panel](docs/panel.md)** | Buttons, groups, themes, view options. |
 | 🧩 | **[Add your own buttons](docs/customization.md)** | Apps, custom scripts, Run in Terminal. |

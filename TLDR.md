@@ -27,6 +27,7 @@ A tiny web panel on your Mac, controlled from a phone on the same Wi-Fi. **42 bu
 | 📱 | [Open on phone](#phone) |
 | ✅ | [Approve device](#approve) |
 | 🎛️ | [Use the panel](#panel) |
+| 🛑 | [Stop or fix](#stop-fix) |
 
 <a id="download"></a>
 
@@ -87,35 +88,19 @@ Updates, Helpers, Permissions, Themes, and Wi-Fi. Closing that window leaves
 MacSide in the menu bar; **Quit MacSide** in the Mac app menu or **⌘Q** quits and
 stops the server.
 
-The full window has:
+The full window has seven tabs:
 
-- **Devices** — approve pending phones; select a device and press **Remove
-  device** to revoke access, or **Revoke all** to disconnect every phone. The
-  **Device permission** dropdown sets the selected phone to **Trusted**
-  (default), **Spectate** (view-only), or **Admin/master** (full control).
-  Set `MACSIDE_DEVICE_TTL_DAYS` to expire unused approvals.
-  **Launch at login** (same tab) is opt-in and asks for confirmation; it opens
-  MacSide in the menu bar at login so safe Wi-Fi can start it in the background.
-- **Updates** — **Check for updates**, install when offered, or enable
-  automatic checks at launch. Token and device approvals are preserved. Updates
-  verify the code signature and notarization with the expected Team ID
-  (`MACSIDE_TEAM_ID`) and refuse tampered ZIPs.
-- **Helpers** — install optional Homebrew addons from the bundled `Brewfile` or
-  uninstall them.
-- **Permissions** — request or re-check Screen Recording, Accessibility,
-  Automation, Bluetooth, and Location Services; reset prompts; and open Privacy
-  & Security.
-- **Server** — QR code, setup URL, and server log hide the token until
-  **Reveal**; **Copy URL** and **Copy token** ask for confirmation first.
-- **Themes** — pick a color card for the whole Mac app window, and a separate
-  starting card for new phones. The selected card is highlighted; a phone that
-  already chose a color keeps it.
-- **Wi-Fi** — mark networks as safe, including **Mark current network safe**, and
-  enable auto-start. Joining a safe network starts the server, brings the control
-  center forward, and posts a **Trusted Wi-Fi detected** notification; pressing
-  Stop keeps it stopped until you leave and rejoin. The popover can forget a safe
-  network and show status. Only mark networks you trust.
-Private state lives in `~/Library/Application Support/MacSide/state`, outside
+| Tab | What it does |
+|---|---|
+| 🖥️ **Server** | QR code, masked setup URL, and scrubbed server log. **Reveal** shows the master token; **Copy URL** and **Copy token** ask for confirmation first. |
+| 📱 **Devices** | Approve pending phones; select a device and press **Remove device** to revoke access, or **Revoke all** to disconnect every phone. The **Device permission** dropdown sets the selected phone to **Trusted** (default), **Spectate** (view-only), or **Admin/master** (full control). Set `MACSIDE_DEVICE_TTL_DAYS` to expire unused approvals. **Launch at login** (same tab) is opt-in and asks for confirmation; it opens MacSide in the menu bar at login so safe Wi-Fi can start it in the background. |
+| 🔄 **Updates** | **Check for updates**, install when offered, or enable automatic checks at launch. Token and device approvals are preserved. Updates verify the code signature and notarization with the expected Team ID (`MACSIDE_TEAM_ID`) and refuse tampered ZIPs. |
+| 🧰 **Helpers** | Install optional Homebrew addons from the bundled `Brewfile` or uninstall them. |
+| 🛡️ **Permissions** | Request or re-check Screen Recording, Accessibility, Automation, Bluetooth, and Location Services; reset prompts; and open Privacy & Security. |
+| 🎨 **Themes** | Pick a color card for the whole Mac app window, and a separate starting card for new phones. The selected card is highlighted; a phone that already chose a color keeps it. |
+| 📶 **Wi-Fi** | Mark networks as safe, including **Mark current network safe**, and enable auto-start. Joining a safe network starts the server, brings the control center forward, and posts a **Trusted Wi-Fi detected** notification; pressing Stop keeps it stopped until you leave and rejoin. The popover can forget a safe network and show status. Only mark networks you trust. |
+
+**Where state lives:** private state is in `~/Library/Application Support/MacSide/state`, outside
 the app bundle. On first launch the app imports only a legacy `.state/` from
 inside its own bundled runtime (`MacSide.app/Contents/Resources/MacSide/.state`);
 it never takes tokens from parent folders. See the security notes in
@@ -131,23 +116,29 @@ URL/QR. `update.command` or `zsh scripts/update.sh` still updates manually.
 
 ## 4. 📱 Open it on the phone
 
-Connect the phone to the same Wi-Fi/LAN, then scan the QR in the app window or
-open the copied URL (`http://<MAC-LAN-IP>:47829/#p=<PAIR-CODE>`). The pair code is
-in the URL fragment, expires after 10 minutes, and only creates a request; it is
-not the master token. Old `#t=<TOKEN>` links still work, but `?t=` / `?p=` query
-strings are not accepted. To make it a
-full-screen app shortcut: in iPhone Safari tap
-**Share → Add to Home Screen** (Android Chrome: **⋮ → Install app**), name it
-**MacSide**, and open it from the home screen. Scanning the QR sends a pairing
-request automatically; approve it on the Mac and the phone opens by itself. If
-it opens to the lock screen instead, reveal/copy the master token in the app's
-**Server** tab and paste it once. The offline service worker only registers on
-HTTPS/localhost; the shortcut works on plain HTTP too.
+1. Connect the phone to the same Wi-Fi/LAN as the Mac.
+2. Scan the QR in the app window, or open the copied URL
+   (`http://<MAC-LAN-IP>:47829/#p=<PAIR-CODE>`).
+3. Scanning sends a pairing request automatically. Approve it on the Mac
+   (next section) and the phone opens by itself. If it opens to the lock
+   screen instead, reveal/copy the master token in the app's **Server** tab
+   and paste it once.
 
-After the first approval, that browser saves a device secret. Reopening the
-same saved URL reconnects on its own — **no QR rescan needed**. Scan again for
-a new phone/browser, a changed LAN IP or port, or admin access (the app's
-**Devices** tab for approving and revoking devices).
+> [!NOTE]
+> The pair code is in the URL fragment, expires after 10 minutes, and only
+> creates a request — it is not the master token. Old `#t=<TOKEN>` links
+> still work, but `?t=` / `?p=` query strings are not accepted.
+
+**Make it a home-screen app:** iPhone Safari → **Share → Add to Home
+Screen**; Android Chrome → **⋮ → Install app**. Name it **MacSide** and open
+it from the home screen for a full-screen app. (The offline service worker
+only registers on HTTPS/localhost; the shortcut still works on plain HTTP.)
+
+**Reconnecting:** after the first approval, that browser saves a device
+secret, so reopening the saved URL reconnects on its own — **no QR rescan
+needed**. Scan again only for a new phone/browser, a changed LAN IP or port,
+or admin access (the app's **Devices** tab handles approving and revoking
+devices).
 
 ---
 
@@ -168,6 +159,8 @@ the same tab.
 <a id="panel"></a>
 
 ## 6. 🎛️ Use the panel
+
+### Everyday controls
 
 - Big tiles run one predefined action. Small **i** badges explain a button before
   you tap **Run**, and can **Hide** it in one tap.
@@ -198,6 +191,9 @@ the same tab.
 - **Previous / Next space** and **Mission Control** are in the Spaces group, and
   can be pinned to Home from their **i** badges.
 - **Lock / Wi-Fi / Bluetooth / Sleep** are pinned on Home by default.
+
+### Admin & security
+
 - **Unlock, Sleep, Shut down, Restart, Empty trash, Screenshot, and Read
   clipboard** need the master token (admin). Approved phones can still use
   normal whitelisted buttons; scenes cannot chain admin-only actions. You can
@@ -211,6 +207,9 @@ the same tab.
   silently sending cleartext; the native Mac app also encrypts its admin calls.
   For CLI/older integrations, plain Bearer needs an explicit `X-MacSide-CLI: 1`
   header **and** a request from this Mac (loopback or its own LAN address).
+
+### Customizing, scripts & terminal
+
 - Scripts are validated and pinned by SHA-256; a file edited outside MacSide must
   be approved in **Settings → Manage scripts** before it becomes a button.
   Backups are signed with a private key, and importing an unsigned or edited
@@ -240,6 +239,9 @@ the same tab.
   folder (or `.state/` for terminal use), then restart MacSide. Typed commands
   and saved-script runs are both a remote shell, so the whole panel is
   admin-only; see [README.md](README.md#run-in-terminal).
+
+### Files, themes & status
+
 - The filter field searches every action group, including the menu-only actions. The **◐**
   button (or **Settings → Change theme**) opens a picker showing all fourteen
   colors — the original six plus Violet, Dracula, Nord, Solarized, Gruvbox,
@@ -254,6 +256,9 @@ the same tab.
 - **Choose output** shows a button for each detected device; tap one to switch.
 - **Send to Mac / Receive from Mac**: upload files from your phone to the Mac's `sent from phone` Downloads folder, or download files/folders the Mac staged for your phone (10 MB limit). On the Mac app, **Send to phone** lets you pick or drag-drop a file/folder to stage it for the phone.
 - **Ping phone** on the Mac (menu bar or **Server** tab) vibrates and rings the phone while MacSide is open in its browser. A closed or locked browser cannot be reached, so this is best-effort, not a remote wake.
+
+### More pages, backup & reset
+
 - The bottom **More** tab keeps **Scenes** (routines built from safe buttons;
   admin-only actions cannot be included) and **Backup** (a private copy after
   every change) up front. **All panels**
