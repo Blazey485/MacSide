@@ -5,6 +5,19 @@
 There are three ways to add your own buttons: installed apps, custom scripts, and
 Run in Terminal.
 
+---
+
+## Contents
+
+| | Contents |
+|---|---|
+| 📱 | [Installed apps](#installed-apps) |
+| 📜 | [Custom scripts](#custom-scripts) |
+| >_ | [Run in Terminal](#run-in-terminal) |
+| 🔘 | [Edit ACTIONS](#edit-actions) |
+
+---
+
 ## Installed apps
 
 Use the **Add more apps** button on the Apps tab, or **⋯ → Add or remove apps**
@@ -22,6 +35,8 @@ You can optionally set a label, tab, and icon. Your choices are saved in
 
 Apps are opened with a fixed `open -a` call, with no shell involved. You can
 remove an app from the same screen. Unknown or uninstalled apps fail.
+
+---
 
 ## Custom scripts
 
@@ -101,6 +116,8 @@ Name collisions are disambiguated, and scripts cannot override built-ins.
 > private. Approved phones can still use normal whitelisted buttons. Revoke
 > phones you no longer trust.
 
+---
+
 ## Run in Terminal
 
 The `>_` button at the top right of the panel opens **Run in Terminal**. It stays
@@ -163,6 +180,8 @@ These Mac-side methods need a restart. The startup output prints
 > privileges. Keep the master token private, and use this only on a trusted LAN.
 >
 > With the Rex fallback, macOS may ask once for permission to control Terminal.
+
+---
 
 ## Edit `ACTIONS`
 

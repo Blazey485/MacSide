@@ -5,6 +5,20 @@
 The panel is a normal web page talking to a small HTTP API. This page lists the
 routes and the rules around them.
 
+---
+
+## Contents
+
+| | Contents |
+|---|---|
+| 🔓 | [No auth needed](#no-auth-needed) |
+| 🔑 | [Auth rules](#auth-rules) |
+| 📏 | [Request rules](#request-rules) |
+| 🗺️ | [Endpoints](#endpoints) |
+| 📝 | [Details](#details) |
+
+---
+
 ## No auth needed
 
 These routes are open:
@@ -26,6 +40,8 @@ every POST that changes or runs something is `403`), and **Admin/master**
 (`admin`/`device`/`spectate`) and `device_status`
 (`admin`/`trusted`/`spectate`) for the calling device.
 
+---
+
 ## Auth rules
 
 - Phone requests use RSA-OAEP-SHA256 encrypted auth: `X-MacSide-Auth`, plus
@@ -33,6 +49,8 @@ every POST that changes or runs something is `403`), and **Admin/master**
 
 - A plain Bearer token from a CLI needs `X-MacSide-CLI: 1` **and** a request
   from this Mac (loopback or its own LAN address).
+
+---
 
 ## Request rules
 
@@ -50,6 +68,8 @@ every POST that changes or runs something is `403`), and **Admin/master**
 
 - Panel assets are fixed files only. There is no arbitrary file server. They are
   served with ETag revalidation and gzip when the client accepts it.
+
+---
 
 ## Endpoints
 
@@ -96,6 +116,8 @@ every POST that changes or runs something is `403`), and **Admin/master**
 | `POST` | `/ping-phone` | **admin** `{message?}`; next phone `/status` poll rings the browser |
 | `GET` | `/screenshot/image` | **admin** staged PNG |
 | `POST` | `/screenshot/copy`, `/screenshot/save`, `/screenshot/delete` | **admin** screenshot choices |
+
+---
 
 ## Details
 

@@ -2,6 +2,23 @@
 
 [← README](../README.md) · [All docs](README.md)
 
+---
+
+## Contents
+
+| | Contents |
+|---|---|
+| 🔒 | [Transport encryption](#transport-encryption) |
+| 🔑 | [Auth](#auth) |
+| 🏷️ | [↳ The master token](#the-master-token) |
+| 📱 | [↳ The phone browser](#the-phone-browser) |
+| 🔐 | [↳ Encrypted auth](#encrypted-auth) |
+| 🧪 | [↳ Plain Bearer for CLI and older integrations](#plain-bearer-for-cli-and-older-integrations) |
+| 🚦 | [↳ Rejections and headers](#rejections-and-headers) |
+| 🗂️ | [Runtime state](#runtime-state) |
+
+---
+
 MacSide is built for a **trusted LAN** and is designed so a phone never gets a
 shell. Treat any network that other people can join as untrusted.
 
@@ -123,6 +140,8 @@ python3 core/server.py \
 
 - The native app starts the server without TLS. Advanced TLS deployments use
   the terminal server or a reverse proxy.
+
+---
 
 ## Auth
 
@@ -282,6 +301,8 @@ Setting them explicitly also works:
 HOME=$(mktemp -d) MACSIDE_STATE_DIR=$(mktemp -d) python3 tests/test-server.py
 HOME=$(mktemp -d) MACSIDE_STATE_DIR=$(mktemp -d) python3 tests/test-crypto.py
 ```
+
+---
 
 ## Runtime state
 

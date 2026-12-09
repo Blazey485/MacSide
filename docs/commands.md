@@ -4,11 +4,29 @@
 
 Short reference for the common commands. Run them from the repo folder.
 
+---
+
+## Contents
+
+| | Contents |
+|---|---|
+| 🚀 | [Open the app](#open-the-app) |
+| 🖥️ | [Run the server by hand](#run-the-server-by-hand) |
+| 📜 | [Launch scripts](#launch-scripts) |
+| 🔄 | [Updates and builds](#updates-and-builds) |
+| 🧪 | [Tests](#tests) |
+| 🌐 | [Check your network](#check-your-network) |
+| 🧰 | [Helper scripts](#helper-scripts) |
+
+---
+
 ## Open the app
 
 ```bash
 open MacSide.app                # normal control center
 ```
+
+---
 
 ## Run the server by hand
 
@@ -32,6 +50,8 @@ MACSIDE_TOKEN=<TOKEN> python3 core/server.py
 MACSIDE_DEVICE_TTL_DAYS=30 python3 core/server.py  # expire unused phones
 ```
 
+---
+
 ## Launch scripts
 
 ```bash
@@ -39,6 +59,8 @@ zsh scripts/launch.sh --port 47830     # passes args to core/server.py
 zsh scripts/launch.sh                  # update + permissions + server
 zsh scripts/app-server.sh --port 47830 # bundled runtime with app state dir
 ```
+
+---
 
 ## Updates and builds
 
@@ -56,6 +78,8 @@ zsh scripts/make-release.sh [out.zip]
 On a fresh checkout `python3 -m compileall -q core`, `zsh -n scripts/*.sh`, and
 the tests below are what CI runs.
 
+---
+
 ## Tests
 
 ```bash
@@ -64,16 +88,20 @@ HOME=$(mktemp -d) MACSIDE_STATE_DIR=$(mktemp -d) python3 tests/test-crypto.py
 npm install --no-audit --no-fund && npm run lint
 ```
 
-Use throwaway `HOME` **and** `MACSIDE_STATE_DIR`. `MACSIDE_STATE_DIR` relocates
-only `.state`; `~/.macside` (`MACSIDE_HOME`, no separate env) and `HOME`-based
-paths are not. The tests otherwise touch real `.state`, `~/.macside`, and inject
-a temporary `"b"*32` approved test device.
+The tests isolate themselves: both files point `MACSIDE_STATE_DIR` and
+`HOME` (hence `~/.macside`) at throwaway directories before importing the
+server, so they never touch the repo `.state/` or your real `~/.macside`.
+A caller-provided `MACSIDE_STATE_DIR` is respected.
+
+---
 
 ## Check your network
 
 ```bash
 /usr/sbin/ipconfig getifaddr en0     # example; interface may differ
 ```
+
+---
 
 ## Helper scripts
 

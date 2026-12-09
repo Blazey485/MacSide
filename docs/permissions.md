@@ -42,6 +42,8 @@ firewall and local-network settings.
   Grant it in **System Settings → Privacy & Security → Location Services**. The
   app's **Permissions** tab has a button that takes you there.
 
+---
+
 ## When the phone cannot connect
 
 Check these in order:
@@ -61,6 +63,8 @@ You can test the server from the phone's browser or another device:
 ```bash
 curl http://<MAC-LAN-IP>:47829/health
 ```
+
+---
 
 ## Error codes and odd behavior
 

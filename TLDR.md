@@ -94,6 +94,8 @@ The full window has:
   **Device permission** dropdown sets the selected phone to **Trusted**
   (default), **Spectate** (view-only), or **Admin/master** (full control).
   Set `MACSIDE_DEVICE_TTL_DAYS` to expire unused approvals.
+  **Launch at login** (same tab) is opt-in and asks for confirmation; it opens
+  MacSide in the menu bar at login so safe Wi-Fi can start it in the background.
 - **Updates** — **Check for updates**, install when offered, or enable
   automatic checks at launch. Token and device approvals are preserved. Updates
   verify the code signature and notarization with the expected Team ID
@@ -113,11 +115,6 @@ The full window has:
   center forward, and posts a **Trusted Wi-Fi detected** notification; pressing
   Stop keeps it stopped until you leave and rejoin. The popover can forget a safe
   network and show status. Only mark networks you trust.
-- **Devices** — approve pending phones and select a device to revoke access, or
-  **Revoke all** to disconnect every phone.
-  **Launch at login** (same tab) is opt-in and asks for confirmation; it opens
-  MacSide in the menu bar at login so safe Wi-Fi can start it in the background.
-
 Private state lives in `~/Library/Application Support/MacSide/state`, outside
 the app bundle. On first launch the app imports only a legacy `.state/` from
 inside its own bundled runtime (`MacSide.app/Contents/Resources/MacSide/.state`);

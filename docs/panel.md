@@ -5,6 +5,26 @@
 The phone panel is the page you open after pairing. This guide covers the
 layout, the tabs, and every built-in button.
 
+---
+
+## Contents
+
+| | Contents |
+|---|---|
+| 🎛️ | [The bottom bar](#the-bottom-bar) |
+| 👁️ | [Customizing the view](#customizing-the-view) |
+| 🎨 | [Themes](#themes) |
+| 🔍 | [Searching and arranging buttons](#searching-and-arranging-buttons) |
+| 📊 | [Live status](#live-status) |
+| ⚙️ | [More and Settings](#more-and-settings) |
+| 🛡️ | [Confirmation and admin rules](#confirmation-and-admin-rules) |
+| 🔘 | [Built-in actions](#built-in-actions) |
+| 📋 | [What each action does](#what-each-action-does) |
+| 🗂️ | [Extra pages](#extra-pages) |
+| 🌐 | [Endpoints behind the panel](#endpoints-behind-the-panel) |
+
+---
+
 ## The bottom bar
 
 A bottom navbar keeps the phone UI simple. It has five tabs:
@@ -24,6 +44,8 @@ A bottom navbar keeps the phone UI simple. It has five tabs:
 
 - **Settings** holds setup tools and rare actions.
 
+---
+
 ## Customizing the view
 
 **Settings → Customize view** is saved per phone.
@@ -35,6 +57,8 @@ You can also hide whole groups, such as **Apps**, **System**, and **Media**.
 
 Pinned buttons and status chips each have their own toggle. **Show all groups**
 restores the tabs.
+
+---
 
 ## Themes
 
@@ -48,6 +72,8 @@ preview for each theme. Tap one to apply it.
 The app's **Themes** tab only sets the default for phones that have never chosen
 a color. An existing phone color is never overwritten.
 
+---
+
 ## Searching and arranging buttons
 
 The filter searches visible group, label, name, and note. Hidden items are
@@ -60,6 +86,8 @@ or to hide it.
 hide or restore them, and reset to the default.
 
 The layout lives in `.state/layout.json` and is shared by all phones.
+
+---
 
 ## Live status
 
@@ -89,6 +117,8 @@ The Media group adds a tappable now-playing card for Spotify and Music. Tap it t
 open playback controls.
 
 The panel keeps the screen awake when the browser supports a wake lock.
+
+---
 
 ## More and Settings
 
@@ -120,6 +150,8 @@ Tap it again to return to normal.
 
 See [Extra pages](#extra-pages) for the full list.
 
+---
+
 ## Confirmation and admin rules
 
 These buttons ask you to confirm first: **Unlock**, **Wi-Fi**, **Sleep**,
@@ -149,6 +181,8 @@ changes apply to the running server immediately.
 
 Default pinned buttons on a fresh install: **Lock, Wi-Fi, Sleep**.
 Favorite more from **i** or Arrange. Saved layouts keep your choices.
+
+---
 
 ## Built-in actions
 
@@ -209,6 +243,8 @@ and Receive from Mac (download a file/folder the Mac staged for the phone).
 Clipboard contents may include secrets, and **Send to clipboard** replaces what
 is there. Nothing is passed through a shell.
 
+---
+
 ## What each action does
 
 - **Send note** is a normal notification, so Focus or Do Not Disturb can hide it
@@ -240,6 +276,8 @@ is there. Nothing is passed through a shell.
 - **Empty trash** is permanent.
 
 - All actions run as your macOS user.
+
+---
 
 ## Extra pages
 
@@ -327,6 +365,8 @@ the bottom **More** tab. The rest live under **All panels**.
 
 The standalone guide lives on the bottom bar as **Help**. It opens as a popup
 with setup, no-Rex behavior, a connection checklist, and everyday tips.
+
+---
 
 ## Endpoints behind the panel
 

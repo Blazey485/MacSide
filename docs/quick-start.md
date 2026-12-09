@@ -5,6 +5,19 @@
 This page takes you from a fresh download to a working phone panel. It should
 take about five minutes.
 
+---
+
+## Contents
+
+| | Contents |
+|---|---|
+| 🧰 | [What you need](#what-you-need) |
+| 📥 | [Download (macOS)](#download-macos) |
+| ▶️ | [Start the server](#start-the-server) |
+| 📱 | [Connect your phone](#connect-your-phone) |
+
+---
+
 ## What you need
 
 - A Mac running **macOS 11 or newer**.
@@ -38,6 +51,8 @@ Install them from the app's **Helpers** tab, with `./Brewfile`, or by running
 
 The manual `scripts/launch.sh` path also installs them on its own, as long as
 Homebrew is present.
+
+---
 
 ## Download (macOS)
 
@@ -80,6 +95,8 @@ If macOS still blocks the app after a browser download, do one of these:
 
 Automatic in-app updates still verify signed and notarized releases when
 `MACSIDE_TEAM_ID` is set.
+
+---
 
 ## Start the server
 
@@ -240,6 +257,8 @@ different port.
 
 A terminal launch prints the same URL and QR information that the app shows in
 its window.
+
+---
 
 ## Connect your phone
 

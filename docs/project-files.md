@@ -39,6 +39,8 @@ the phone panel, and the logo.
 
 `scripts/` holds the helper scripts, plus the launch, update, and build scripts.
 
+---
+
 ## Where your data lives
 
 Native app state lives in `~/Library/Application Support/MacSide/state/`.
@@ -46,6 +48,8 @@ Native app state lives in `~/Library/Application Support/MacSide/state/`.
 Terminal use generates `.state/` at the top level.
 
 Your own scripts stay in `~/.macside/scripts/`, so updates never touch them.
+
+---
 
 ## Repo extras
 

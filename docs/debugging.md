@@ -4,6 +4,28 @@
 
 Quick fixes for common MacSide problems. Try these in order.
 
+---
+
+## Contents
+
+| | Contents |
+|---|---|
+| 🛑 | [App won’t open (macOS blocks it)](#app-wont-open-macos-blocks-it) |
+| 🧭 | [Nothing shows in the menu bar / app feels “stuck”](#nothing-shows-in-the-menu-bar--app-feels-stuck) |
+| 🔌 | [Server won’t start / “port already in use”](#server-wont-start--port-already-in-use) |
+| 📱 | [Phone can’t connect](#phone-cant-connect) |
+| 🔑 | [401 / device stuck / need to re-pair](#401--device-stuck--need-to-re-pair) |
+| 🚫 | [403 / “not allowed”](#403--not-allowed) |
+| ⏳ | [429 / rate limited](#429--rate-limited) |
+| 📸 | [Blank screenshot](#blank-screenshot) |
+| 🔘 | [Buttons do nothing / missing behavior](#buttons-do-nothing--missing-behavior) |
+| 🔄 | [Update/install problems (in-app)](#updateinstall-problems-in-app) |
+| 📋 | [Where to look for logs](#where-to-look-for-logs) |
+| 🆘 | [Reset everything (last resort)](#reset-everything-last-resort) |
+| ❓ | [Still stuck?](#still-stuck) |
+
+---
+
 ## App won’t open (macOS blocks it)
 
 Releases are unsigned community builds.
@@ -15,11 +37,15 @@ Releases are unsigned community builds.
   ```
 - Prefer downloading with `curl` (avoids some browser quarantine flags).
 
+---
+
 ## Nothing shows in the menu bar / app feels “stuck”
 
 - Quit and reopen **MacSide.app**.
 - If the control center window was closed, click the **menu bar icon** (top-right area) to open the popover, then choose **Open MacSide**.
 - Check Activity Monitor for a runaway `MacSide` or Python process using the port (default `47829`).
+
+---
 
 ## Server won’t start / “port already in use”
 
@@ -30,6 +56,8 @@ lsof -nP -iTCP:47829 -sTCP:LISTEN
 ```
 
 Stop the other process or pick a different port in the app (**Server** tab) or via `--port` when launching manually.
+
+---
 
 ## Phone can’t connect
 
@@ -43,6 +71,8 @@ Stop the other process or pick a different port in the app (**Server** tab) or v
   ```
   You should see a small JSON/OK response.
 
+---
+
 ## `401` / device stuck / need to re-pair
 
 - **401**: rescan the QR or copy a fresh setup URL from the app (**Server** tab). A `#p=` pairing code expires after 10 minutes; older `#t=...` links must still carry the current token.
@@ -51,19 +81,27 @@ Stop the other process or pick a different port in the app (**Server** tab) or v
 - If you revoked access, the phone must request access again.
 - Clearing browser data on the phone removes local saved credentials; the Mac side approval may still exist until revoked in **Devices**.
 
+---
+
 ## `403` / “not allowed”
 
 - Device is pending approval, removed, or not trusted — check **Devices**.
 - Some actions require the **master token** (admin): e.g. Unlock, Sleep, Restart, Shut down, Empty Trash, Screenshot, Read clipboard, Terminal, Backup restore, and script management. Normal approved devices can still run most whitelisted buttons.
 
+---
+
 ## `429` / rate limited
 
 Too many failed attempts. Wait about a minute, then try again (pairing and auth are rate-limited per IP).
+
+---
 
 ## Blank screenshot
 
 - Grant **Screen Recording** permission to **MacSide.app** (or the terminal app if running manually): **System Settings → Privacy & Security → Screen Recording**.
 - Restart MacSide after granting.
+
+---
 
 ## Buttons do nothing / missing behavior
 
@@ -72,6 +110,8 @@ Too many failed attempts. Wait about a minute, then try again (pairing and auth 
 - **Audio output switching** needs `switchaudio-osx`.
 - **Current Wi‑Fi name** needs **Location Services** enabled for the app context where required.
 
+---
+
 ## Update/install problems (in-app)
 
 - **“MACSIDE_TEAM_ID must be set…”**: in-app verified installs expect a configured Team ID. For unsigned community builds, enable **Allow unverified updates** in **Updates** tab if you accept the risk (runtime updates apply; app bundle swap may be skipped in unverified mode depending on version).
@@ -79,11 +119,15 @@ Too many failed attempts. Wait about a minute, then try again (pairing and auth 
 - **“staged app bundle failed signature verification”** (older behavior): update to the latest MacSide (v2.9.7+ includes a fix for unverified flow).
 - If an update says it needs restart, quit and reopen MacSide after the staged update finishes.
 
+---
+
 ## Where to look for logs
 
 - In the app: **Server** tab shows a scrubbed server log (tokens redacted).
 - Manual runs: terminal output from `python3 core/server.py` / `scripts/launch.sh`.
 - App state (advanced): `~/Library/Application Support/MacSide/state/` (do not share contents publicly).
+
+---
 
 ## Reset everything (last resort)
 
@@ -93,6 +137,8 @@ Too many failed attempts. Wait about a minute, then try again (pairing and auth 
   mv "$HOME/Library/Application Support/MacSide/state" "$HOME/Library/Application Support/MacSide/state.bak"
   ```
   Restart MacSide to generate fresh state (you’ll need to re-pair devices and may need a new token flow). Only do this if you understand it will remove saved devices/token/state.
+
+---
 
 ## Still stuck?
 
