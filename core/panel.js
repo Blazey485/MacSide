@@ -65,7 +65,7 @@
 		gruvbox: "Gruvbox",
 		catppuccin: "Catppuccin",
 		tokyonight: "Tokyo Night",
-		light: "Light"
+		light: "Light (for weirdos)"
 	};
 	// Small previews of each theme's real palette, used by the picker.
 	var THEME_SWATCH = {

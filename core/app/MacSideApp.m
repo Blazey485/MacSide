@@ -398,7 +398,7 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
         // A light palette that follows the system appearance instead of
         // forcing Aqua on a dark Mac (and vice versa).
         @"light": @{
-            @"label": @"Light", @"dark": @NO,
+            @"label": @"Light (for weirdos)", @"dark": @NO,
             @"bg": @"#f2f4f7", @"surface": @"#ffffff", @"control": @"#e6ebf2",
             @"accent": @"#0a7d5a", @"text": @"#14202c", @"muted": @"#5b6b7c",
             @"line": @"#b9c6d4"

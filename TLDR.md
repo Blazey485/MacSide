@@ -246,7 +246,7 @@ the same tab.
 - The filter field searches every action group, including the menu-only actions. The **◐**
   button (or **Settings → Change theme**) opens a picker showing all fourteen
   colors — the original six plus Violet, Dracula, Nord, Solarized, Gruvbox,
-  Catppuccin, Tokyo Night, and Light — with a preview of each. Tap one
+  Catppuccin, Tokyo Night, and Light (for weirdos) — with a preview of each. Tap one
   to use it. The Mac app's **Themes** tab can also choose the color a brand-new
   phone starts with; phones that already picked a color keep theirs.
 - Status chips show volume, mute, battery, and whether the Mac is reachable.
