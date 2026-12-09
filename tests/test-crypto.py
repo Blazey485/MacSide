@@ -13,6 +13,12 @@ import sys
 import tempfile
 import time
 
+# Same isolation as test-server.py: server.py captures state paths at
+# import time, so point them at throwaway directories first.
+os.environ.setdefault(
+    "MACSIDE_STATE_DIR", tempfile.mkdtemp(prefix="macside-test-state-"))
+os.environ["HOME"] = tempfile.mkdtemp(prefix="macside-test-home-")
+
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "core"))
 import server  # noqa: E402
 

@@ -204,9 +204,10 @@ the same tab.
 - **Unlock, Sleep, Shut down, Restart, Empty trash, Screenshot, and Read
   clipboard** need the master token (admin). Approved phones can still use
   normal whitelisted buttons; scenes cannot chain admin-only actions. You can
-  also promote an approved phone to **Admin (master)** with the Mac app's
-  **Devices → Permissions** dropdown, giving it full master-token rights
-  without retyping the token (set it back to **Standard** to revoke).
+  also promote an approved phone to **Admin/master** with the Mac app's
+  **Devices → Device permission** dropdown, giving it full master-token rights
+  without retyping the token (set it back to **Trusted** to revoke; or set
+  **Spectate** for a view-only phone that cannot run anything).
 - The token is encrypted with RSA-OAEP and SHA-256 (MGF1-SHA256) before the phone
   sends it, so a Wi-Fi sniffer cannot reuse it; each request also has a one-time
   nonce. If encryption is unavailable the panel shows an error instead of

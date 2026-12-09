@@ -1,18 +1,31 @@
 #!/usr/bin/env python3
-"""Server-level regression tests for the optimization pass.
+"""Server-level regression tests for core/server.py.
 
-Covers the three behavioural changes made in core/server.py:
+Covers, among others:
   1. status/info caches refresh once at a time (no thundering herd),
   2. auto-backups are debounced into a single write,
-  3. /pair/status is rate-limited and counts bad tokens as failures.
+  3. /pair/status is rate-limited and counts bad tokens as failures,
+  4. device permission statuses (trusted/spectate/admin) incl. persistence,
+     per-request auth caching on keep-alive connections, auth-before-body
+     rejection, and /file symlink safety.
 """
 import json
 import os
 import sys
+import tempfile
 import threading
 import time
 import urllib.error
 import urllib.request
+
+# Isolate state BEFORE importing server: core/server.py captures STATE_DIR
+# (MACSIDE_STATE_DIR or repo .state) and MACSIDE_HOME (~/.macside) at import
+# time, and several tests write backups/scripts/devices through them. A
+# caller-provided MACSIDE_STATE_DIR is respected; HOME always points at a
+# throwaway directory for this process so ~/.macside is never touched.
+os.environ.setdefault(
+    "MACSIDE_STATE_DIR", tempfile.mkdtemp(prefix="macside-test-state-"))
+os.environ["HOME"] = tempfile.mkdtemp(prefix="macside-test-home-")
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "core"))
 import server  # noqa: E402

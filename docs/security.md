@@ -271,15 +271,12 @@ script/style CSP built for the panel. HTTPS deployments also send
 A CI workflow runs lint, server/crypto tests, shell syntax checks, and a secret
 scan on every push and weekly.
 
-**Run tests with isolated state.** `tests/test-server.py` uses the real
-`STATE_DIR` (`.state`) and `~/.macside` unless you isolate them. `MACSIDE_STATE_DIR`
-relocates only `.state`; `MACSIDE_HOME` is `~/.macside` with **no separate env
-override**, so `~/.macside` is **not** relocated by `MACSIDE_STATE_DIR`.
-`MacSideServer` startup can write `~/.macside/backup.json`, `~/.macside/backups/`,
-and `~/.macside/scripts`, and `device_status` can `save_devices` to
-`devices.json`; the test's in-memory cleanup does not undo disk writes. The test
-also injects a temporary `"b"*32` approved device. Prefer a throwaway `HOME`
-**and** `MACSIDE_STATE_DIR`:
+**Tests isolate their own state.** Both test files point `MACSIDE_STATE_DIR`
+and `HOME` (hence `~/.macside`) at throwaway directories before importing
+`core/server.py`, which captures those paths at import time — so a plain
+`python3 tests/test-server.py` never writes the repo `.state/` or your real
+`~/.macside`. A caller-provided `MACSIDE_STATE_DIR` is still respected.
+Setting them explicitly also works:
 
 ```bash
 HOME=$(mktemp -d) MACSIDE_STATE_DIR=$(mktemp -d) python3 tests/test-server.py
