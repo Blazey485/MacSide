@@ -25,7 +25,15 @@
 		"contrast",
 		"ocean",
 		"sunset",
-		"forest"
+		"forest",
+		"violet",
+		"dracula",
+		"nord",
+		"solarized",
+		"gruvbox",
+		"catppuccin",
+		"tokyonight",
+		"light"
 	];
 	var THEME_META = {
 		standard: "#090d12",
@@ -33,7 +41,15 @@
 		contrast: "#000000",
 		ocean: "#07111c",
 		sunset: "#1a0d13",
-		forest: "#08150f"
+		forest: "#08150f",
+		violet: "#0e0a1f",
+		dracula: "#23242f",
+		nord: "#2e3440",
+		solarized: "#002b36",
+		gruvbox: "#282828",
+		catppuccin: "#1e1e2e",
+		tokyonight: "#1a1b26",
+		light: "#f2f4f7"
 	};
 	var THEME_LABELS = {
 		standard: "Standard",
@@ -41,7 +57,15 @@
 		contrast: "Contrast",
 		ocean: "Ocean",
 		sunset: "Sunset",
-		forest: "Forest"
+		forest: "Forest",
+		violet: "Violet",
+		dracula: "Dracula",
+		nord: "Nord",
+		solarized: "Solarized",
+		gruvbox: "Gruvbox",
+		catppuccin: "Catppuccin",
+		tokyonight: "Tokyo Night",
+		light: "Light"
 	};
 	// Small previews of each theme's real palette, used by the picker.
 	var THEME_SWATCH = {
@@ -50,7 +74,15 @@
 		contrast: { bg: "#000000", accent: "#ffff4d", soft: "#ffffff" },
 		ocean: { bg: "#07111c", accent: "#55c9ff", soft: "#1d3a55" },
 		sunset: { bg: "#1a0d13", accent: "#ffa46b", soft: "#543040" },
-		forest: { bg: "#08150f", accent: "#8ee58f", soft: "#244631" }
+		forest: { bg: "#08150f", accent: "#8ee58f", soft: "#244631" },
+		violet: { bg: "#0e0a1f", accent: "#a78bfa", soft: "#322a5e" },
+		dracula: { bg: "#23242f", accent: "#ff79c6", soft: "#44475a" },
+		nord: { bg: "#2e3440", accent: "#88c0d0", soft: "#434c5e" },
+		solarized: { bg: "#002b36", accent: "#268bd2", soft: "#0e4a5a" },
+		gruvbox: { bg: "#282828", accent: "#fabd2f", soft: "#504945" },
+		catppuccin: { bg: "#1e1e2e", accent: "#cba6f7", soft: "#45475a" },
+		tokyonight: { bg: "#1a1b26", accent: "#7aa2f7", soft: "#363a52" },
+		light: { bg: "#f2f4f7", accent: "#0a7d5a", soft: "#d3dbe6" }
 	};
 	var PALETTE = [
 		"#6ee7b7",

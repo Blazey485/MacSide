@@ -312,7 +312,9 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
         return;
     }
     MacSideThemeOrder = @[
-        @"standard", @"oled", @"contrast", @"ocean", @"sunset", @"forest", @"light"
+        @"standard", @"oled", @"contrast", @"ocean", @"sunset", @"forest",
+        @"violet", @"dracula", @"nord", @"solarized", @"gruvbox",
+        @"catppuccin", @"tokyonight", @"light"
     ];
     MacSideThemes = @{
         @"standard": @{
@@ -350,6 +352,48 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
             @"bg": @"#08150f", @"surface": @"#0d1f16", @"control": @"#163523",
             @"accent": @"#8ee58f", @"text": @"#eaffea", @"muted": @"#9fcaab",
             @"line": @"#376849"
+        },
+        @"violet": @{
+            @"label": @"Violet", @"dark": @YES,
+            @"bg": @"#120c26", @"surface": @"#1d1740", @"control": @"#241b4a",
+            @"accent": @"#a78bfa", @"text": @"#ece9ff", @"muted": @"#a79fd1",
+            @"line": @"#4a3f85"
+        },
+        @"dracula": @{
+            @"label": @"Dracula", @"dark": @YES,
+            @"bg": @"#262733", @"surface": @"#343746", @"control": @"#3a3b4c",
+            @"accent": @"#ff79c6", @"text": @"#f2f2f2", @"muted": @"#b8b9c9",
+            @"line": @"#6272a4"
+        },
+        @"nord": @{
+            @"label": @"Nord", @"dark": @YES,
+            @"bg": @"#2e3440", @"surface": @"#3b4252", @"control": @"#434c5e",
+            @"accent": @"#88c0d0", @"text": @"#eceff4", @"muted": @"#b6c0d4",
+            @"line": @"#5e6a80"
+        },
+        @"solarized": @{
+            @"label": @"Solarized", @"dark": @YES,
+            @"bg": @"#002b36", @"surface": @"#073642", @"control": @"#0d4457",
+            @"accent": @"#268bd2", @"text": @"#9db6ba", @"muted": @"#93a1a1",
+            @"line": @"#146b84"
+        },
+        @"gruvbox": @{
+            @"label": @"Gruvbox", @"dark": @YES,
+            @"bg": @"#282828", @"surface": @"#32302f", @"control": @"#3c3836",
+            @"accent": @"#fabd2f", @"text": @"#ebdbb2", @"muted": @"#bdae93",
+            @"line": @"#7c6f64"
+        },
+        @"catppuccin": @{
+            @"label": @"Catppuccin", @"dark": @YES,
+            @"bg": @"#1e1e2e", @"surface": @"#313244", @"control": @"#45475a",
+            @"accent": @"#cba6f7", @"text": @"#cdd6f4", @"muted": @"#a6adc8",
+            @"line": @"#6c7086"
+        },
+        @"tokyonight": @{
+            @"label": @"Tokyo Night", @"dark": @YES,
+            @"bg": @"#1a1b26", @"surface": @"#24283b", @"control": @"#2f334d",
+            @"accent": @"#7aa2f7", @"text": @"#c0caf5", @"muted": @"#9aa5ce",
+            @"line": @"#5a6086"
         },
         // A light palette that follows the system appearance instead of
         // forcing Aqua on a dark Mac (and vice versa).

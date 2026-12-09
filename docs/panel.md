@@ -38,8 +38,9 @@ restores the tabs.
 
 ## Themes
 
-There are six themes: **Standard, OLED, Contrast, Ocean, Sunset, Forest**. Each
-phone saves its own choice.
+There are fourteen themes: **Standard, OLED, Contrast, Ocean, Sunset,
+Forest, Violet, Dracula, Nord, Solarized, Gruvbox, Catppuccin, Tokyo Night,
+Light**. Each phone saves its own choice.
 
 Tap **◐**, or use **Settings → Change theme**, to open a picker with a color
 preview for each theme. Tap one to apply it.

@@ -144,7 +144,11 @@ UI_FILE = STATE_DIR / "ui.json"
 TERMINAL_FLAG = STATE_DIR / "allow_terminal"
 # Phone themes are set as defaults by the Mac app. A phone that already chose
 # a color keeps its own saved choice; these only apply to new phones.
-PHONE_THEMES = ("standard", "oled", "contrast", "ocean", "sunset", "forest")
+PHONE_THEMES = (
+    "standard", "oled", "contrast", "ocean", "sunset", "forest",
+    "violet", "dracula", "nord", "solarized", "gruvbox",
+    "catppuccin", "tokyonight", "light",
+)
 DEFAULT_PHONE_THEME = "standard"
 PANEL_THEME_MARKER = (
     b'<meta name="macside-default-theme" content="standard" />'

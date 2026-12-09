@@ -782,6 +782,23 @@ finally:
     server.DEVICES_FILE = _orig_devices_file
     server.STATE_DIR = _orig_state_dir
 
+# ---------------------------------------------------------------------------
+# 10. Theme list consistency across server whitelist, panel and Mac app
+# ---------------------------------------------------------------------------
+print("10. theme lists stay in sync")
+_core_dir = Path(__file__).resolve().parent.parent / "core"
+_panel_js = (_core_dir / "panel.js").read_text(encoding="utf-8")
+_panel_css = (_core_dir / "panel.css").read_text(encoding="utf-8")
+_mac_app = (_core_dir / "app" / "MacSideApp.m").read_text(encoding="utf-8")
+for _theme in server.PHONE_THEMES:
+    # "standard" is the unscoped :root palette in panel.css (no
+    # [data-theme="standard"] block needed); every other theme overrides it.
+    _css_ok = _theme == "standard" or ('[data-theme="%s"]' % _theme) in _panel_css
+    check("phone theme %r is in panel.js, panel.css and the Mac app" % _theme,
+          ('"%s"' % _theme) in _panel_js
+          and _css_ok
+          and ('@"%s"' % _theme) in _mac_app)
+
 print()
 if failures:
     print("FAILED: %s" % ", ".join(failures))

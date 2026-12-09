@@ -168,6 +168,191 @@
     --border-hover: #4d8060;
   }
 
+  :root[data-theme="violet"] {
+    --bg: #0e0a1f;
+    --panel: #171233;
+    --line: #322a5e;
+    --text: #ece9ff;
+    --muted: #a79fd1;
+    --accent: #a78bfa;
+    --on-accent: #1e1040;
+    --surface: #1d1740;
+    --surface-2: #130e2b;
+    --surface-hover: #251c4f;
+    --surface-hover-2: #1a1438;
+    --control: #1b1539;
+    --input: #0a0718;
+    --line-strong: #4a3f85;
+    --overlay: rgba(8, 4, 24, .7);
+    --dot: #66599e;
+    --line-soft: rgba(50, 42, 94, .8);
+    --glow: rgba(167, 139, 250, .22);
+    --border-hover: #6a5cb0;
+  }
+
+  :root[data-theme="dracula"] {
+    --bg: #23242f;
+    --panel: #2b2c3a;
+    --line: #44475a;
+    --text: #f2f2f2;
+    --muted: #b8b9c9;
+    --accent: #ff79c6;
+    --on-accent: #2b0a1d;
+    --surface: #343746;
+    --surface-2: #282a36;
+    --surface-hover: #3f4152;
+    --surface-hover-2: #2f303f;
+    --control: #313342;
+    --input: #1e1f29;
+    --line-strong: #6272a4;
+    --overlay: rgba(16, 16, 24, .72);
+    --dot: #6d6e80;
+    --line-soft: rgba(68, 71, 90, .85);
+    --glow: rgba(255, 121, 198, .2);
+    --border-hover: #bd93f9;
+  }
+
+  :root[data-theme="nord"] {
+    --bg: #2e3440;
+    --panel: #363e4d;
+    --line: #434c5e;
+    --text: #eceff4;
+    --muted: #b6c0d4;
+    --accent: #88c0d0;
+    --on-accent: #1c2733;
+    --surface: #3e4656;
+    --surface-2: #333a47;
+    --surface-hover: #475060;
+    --surface-hover-2: #3b4252;
+    --control: #3b4252;
+    --input: #272d38;
+    --line-strong: #5e6a80;
+    --overlay: rgba(20, 24, 32, .7);
+    --dot: #7b88a1;
+    --line-soft: rgba(76, 86, 106, .8);
+    --glow: rgba(136, 192, 208, .2);
+    --border-hover: #81a1c1;
+  }
+
+  :root[data-theme="solarized"] {
+    --bg: #002b36;
+    --panel: #073642;
+    --line: #0e4a5a;
+    --text: #9db6ba;
+    --muted: #93a1a1;
+    --accent: #268bd2;
+    --on-accent: #eaf6ff;
+    --surface: #0d4457;
+    --surface-2: #002b36;
+    --surface-hover: #10485e;
+    --surface-hover-2: #073642;
+    --control: #073642;
+    --input: #001a20;
+    --line-strong: #268bd2;
+    --overlay: rgba(0, 20, 27, .72);
+    --dot: #2a6b7a;
+    --line-soft: rgba(14, 74, 90, .85);
+    --glow: rgba(38, 139, 210, .2);
+    --border-hover: #2aa198;
+  }
+
+  :root[data-theme="gruvbox"] {
+    --bg: #282828;
+    --panel: #2f2c29;
+    --line: #504945;
+    --text: #ebdbb2;
+    --muted: #bdae93;
+    --accent: #fabd2f;
+    --on-accent: #2a1e05;
+    --surface: #3a3631;
+    --surface-2: #2a2724;
+    --surface-hover: #453f38;
+    --surface-hover-2: #332f2b;
+    --control: #36322e;
+    --input: #1d1b19;
+    --line-strong: #7c6f64;
+    --overlay: rgba(18, 16, 14, .72);
+    --dot: #7c6f64;
+    --line-soft: rgba(80, 73, 69, .85);
+    --glow: rgba(250, 189, 47, .18);
+    --border-hover: #fe8019;
+  }
+
+  :root[data-theme="catppuccin"] {
+    --bg: #1e1e2e;
+    --panel: #262638;
+    --line: #45475a;
+    --text: #cdd6f4;
+    --muted: #a6adc8;
+    --accent: #cba6f7;
+    --on-accent: #241238;
+    --surface: #313244;
+    --surface-2: #1e1e2e;
+    --surface-hover: #3d3e57;
+    --surface-hover-2: #2a2a40;
+    --control: #2f3047;
+    --input: #181825;
+    --line-strong: #6c7086;
+    --overlay: rgba(10, 10, 20, .72);
+    --dot: #6c7086;
+    --line-soft: rgba(69, 71, 90, .8);
+    --glow: rgba(203, 166, 247, .2);
+    --border-hover: #9399b2;
+  }
+
+  :root[data-theme="tokyonight"] {
+    --bg: #1a1b26;
+    --panel: #1f2335;
+    --line: #363a52;
+    --text: #c0caf5;
+    --muted: #9aa5ce;
+    --accent: #7aa2f7;
+    --on-accent: #0b1226;
+    --surface: #24283b;
+    --surface-2: #1a1b26;
+    --surface-hover: #2f334d;
+    --surface-hover-2: #24283b;
+    --control: #24283b;
+    --input: #12131c;
+    --line-strong: #5a6086;
+    --overlay: rgba(10, 11, 18, .72);
+    --dot: #565f89;
+    --line-soft: rgba(54, 58, 82, .85);
+    --glow: rgba(122, 162, 247, .2);
+    --border-hover: #7dcfff;
+  }
+
+  /* Light: same palette as the Mac app's Light theme, with status colors
+     darkened enough for a white background. */
+  :root[data-theme="light"] {
+    color-scheme: light;
+    --bg: #f2f4f7;
+    --panel: #ffffff;
+    --line: #d3dbe6;
+    --text: #14202c;
+    --muted: #5b6b7c;
+    --ok: #15803d;
+    --err: #dc2626;
+    --warn: #b45309;
+    --accent: #0a7d5a;
+    --on-accent: #ffffff;
+    --surface: #ffffff;
+    --surface-2: #eef1f5;
+    --surface-hover: #e6ebf2;
+    --surface-hover-2: #f0f3f7;
+    --control: #e6ebf2;
+    --input: #ffffff;
+    --line-strong: #aebdcf;
+    --overlay: rgba(30, 40, 55, .45);
+    --dot: #8a9bb0;
+    --line-soft: rgba(174, 189, 207, .8);
+    --line-faint: rgba(174, 189, 207, .55);
+    --muted-dim: #71859c;
+    --glow: rgba(10, 125, 90, .18);
+    --danger-text: #b91c1c;
+    --border-hover: #8fb8a5;
+  }
+
   :root[data-theme="oled"] body,
   :root[data-theme="contrast"] body,
   :root[data-theme="oled"] .lock,

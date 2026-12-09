@@ -244,8 +244,9 @@ the same tab.
   and saved-script runs are both a remote shell, so the whole panel is
   admin-only; see [README.md](README.md#run-in-terminal).
 - The filter field searches every action group, including the menu-only actions. The **◐**
-  button (or **Settings → Change theme**) opens a picker showing all six colors —
-  Standard, OLED, Contrast, Ocean, Sunset, Forest — with a preview of each. Tap one
+  button (or **Settings → Change theme**) opens a picker showing all fourteen
+  colors — the original six plus Violet, Dracula, Nord, Solarized, Gruvbox,
+  Catppuccin, Tokyo Night, and Light — with a preview of each. Tap one
   to use it. The Mac app's **Themes** tab can also choose the color a brand-new
   phone starts with; phones that already picked a color keep theirs.
 - Status chips show volume, mute, battery, and whether the Mac is reachable.
