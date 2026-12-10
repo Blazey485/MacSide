@@ -2621,13 +2621,22 @@ def is_pair_code(value):
     return isinstance(value, str) and value.startswith(PAIR_CODE_PREFIX)
 
 
+def _notifications_disabled():
+    """True when MACSIDE_DISABLE_NOTIFICATIONS=1 (tests set this).
+
+    The test suite posts real /file uploads to an in-process server; without
+    this switch each test run banners "File received" on the host Mac.
+    """
+    return os.environ.get("MACSIDE_DISABLE_NOTIFICATIONS", "").strip() == "1"
+
+
 def notify_pair_request(name, secret):
     """Terminal launches have no app watcher, so ask via a Mac notification.
 
     The native app sets MACSIDE_STATE_DIR and shows its own Approve/Deny alert,
     so skip the duplicate banner there. Best-effort only: never fail the request.
     """
-    if os.environ.get("MACSIDE_STATE_DIR", "").strip():
+    if os.environ.get("MACSIDE_STATE_DIR", "").strip() or _notifications_disabled():
         return
     message = "%s wants to connect (%s). Approve it in MacSide." % (
         name,
@@ -5791,19 +5800,20 @@ class MacSideHandler(BaseHTTPRequestHandler):
             if len(file_bytes) >= 1048576
             else "%.1f KB" % (len(file_bytes) / 1024.0)
         )
-        try:
-            subprocess.Popen(
-                [
-                    "/usr/bin/osascript",
-                    "-e",
-                    'display notification "%s" with title "MacSide" subtitle "File received"'
-                    % ("%s (%s)" % (dest.name, size_text)).replace("\\", "").replace('"', ""),
-                ],
-                stdout=subprocess.DEVNULL,
-                stderr=subprocess.DEVNULL,
-            )
-        except Exception:
-            pass
+        if not _notifications_disabled():
+            try:
+                subprocess.Popen(
+                    [
+                        "/usr/bin/osascript",
+                        "-e",
+                        'display notification "%s" with title "MacSide" subtitle "File received"'
+                        % ("%s (%s)" % (dest.name, size_text)).replace("\\", "").replace('"', ""),
+                    ],
+                    stdout=subprocess.DEVNULL,
+                    stderr=subprocess.DEVNULL,
+                )
+            except Exception:
+                pass
         self._send_json(
             200,
             {

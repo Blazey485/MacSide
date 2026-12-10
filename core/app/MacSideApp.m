@@ -1301,6 +1301,10 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
     self.statusItem = [[NSStatusBar systemStatusBar] statusItemWithLength:NSVariableStatusItemLength];
     NSStatusBarButton *button = self.statusItem.button;
     button.image = [self statusItemImage];
+    // Label next to the tiny icon: at 20px the full-color logo is an
+    // unrecognisable blue square among the other menu-bar extras, and on a
+    // crowded/notched menu bar icon-only items are easy to miss entirely.
+    button.title = @"MacSide";
     button.toolTip = @"MacSide — click for controls";
     [button setAccessibilityLabel:@"MacSide"];
     [button setAccessibilityHelp:@"Show MacSide controls"];

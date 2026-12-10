@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# Created by @Blazey485 — MacSide · https://github.com/Blazey485/MacSide
+# SPDX-License-Identifier: MIT
 """Server-level regression tests for core/server.py.
 
 Covers, among others:
@@ -26,6 +28,9 @@ import urllib.request
 os.environ.setdefault(
     "MACSIDE_STATE_DIR", tempfile.mkdtemp(prefix="macside-test-state-"))
 os.environ["HOME"] = tempfile.mkdtemp(prefix="macside-test-home-")
+# Never banner on the host Mac: /file tests post real uploads, and the server
+# would otherwise fire a "File received" notification for each one.
+os.environ["MACSIDE_DISABLE_NOTIFICATIONS"] = "1"
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "core"))
 import server  # noqa: E402
