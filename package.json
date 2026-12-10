@@ -6,8 +6,8 @@
   "license": "MIT",
   "type": "commonjs",
   "scripts": {
-    "lint": "eslint core/panel.js core/sw.js",
-    "lint:fix": "eslint core/panel.js core/sw.js --fix",
+    "lint": "eslint phone/panel.js phone/sw.js",
+    "lint:fix": "eslint phone/panel.js phone/sw.js --fix",
     "test": "python3 tests/test-server.py && python3 tests/test-crypto.py",
     "check": "npm run lint && npm run test"
   },

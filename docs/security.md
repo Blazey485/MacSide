@@ -126,7 +126,7 @@ itself and non-secret traffic are still visible to a network sniffer. Use
 HTTPS when the network is not fully trusted:
 
 ```bash
-python3 core/server.py \
+python3 macos/server.py \
   --tls-cert /path/to/cert.pem \
   --tls-key /path/to/key.pem
 ```
@@ -292,7 +292,7 @@ scan on every push and weekly.
 
 **Tests isolate their own state.** Both test files point `MACSIDE_STATE_DIR`
 and `HOME` (hence `~/.macside`) at throwaway directories before importing
-`core/server.py`, which captures those paths at import time — so a plain
+`macos/server.py`, which captures those paths at import time — so a plain
 `python3 tests/test-server.py` never writes the repo `.state/` or your real
 `~/.macside`. A caller-provided `MACSIDE_STATE_DIR` is still respected.
 Setting them explicitly also works:

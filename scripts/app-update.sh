@@ -199,7 +199,7 @@ restore_runtime() {
     [ -n "$BACKUP" ] && [ -d "$BACKUP" ] || return 0
     /usr/bin/find "$RUNTIME_DIR" -mindepth 1 -maxdepth 1 ! -name MacSide.app \
         -exec /bin/rm -rf {} + 2>/dev/null || true
-    for name in core scripts docs; do
+    for name in phone macos core scripts docs; do
         if [ -d "$BACKUP/$name" ]; then
             /usr/bin/ditto "$BACKUP/$name" "$RUNTIME_DIR/$name" >/dev/null 2>&1 || true
         fi
@@ -227,8 +227,10 @@ if ! /usr/bin/find "$RUNTIME_DIR" -mindepth 1 -maxdepth 1 ! -name MacSide.app \
     -exec /bin/rm -rf {} + 2>/dev/null; then
     fail_install "Could not clear the old runtime files."
 fi
-/usr/bin/ditto "$SRC/core" "$RUNTIME_DIR/core" >/dev/null 2>&1 \
-    || fail_install "Could not install the updated core files."
+/usr/bin/ditto "$SRC/phone" "$RUNTIME_DIR/phone" >/dev/null 2>&1 \
+    || fail_install "Could not install the updated phone panel files."
+/usr/bin/ditto "$SRC/macos" "$RUNTIME_DIR/macos" >/dev/null 2>&1 \
+    || fail_install "Could not install the updated macOS runtime files."
 /usr/bin/ditto "$SRC/scripts" "$RUNTIME_DIR/scripts" >/dev/null 2>&1 \
     || fail_install "Could not install the updated helper scripts."
 /usr/bin/ditto "$SRC/docs" "$RUNTIME_DIR/docs" >/dev/null 2>&1 \

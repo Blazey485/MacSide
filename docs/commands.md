@@ -31,23 +31,23 @@ open MacSide.app                # normal control center
 ## Run the server by hand
 
 ```bash
-python3 core/server.py               # auto LAN IP, port 47829
-python3 core/server.py --port 47830  # different port, rescan QR
+python3 macos/server.py               # auto LAN IP, port 47829
+python3 macos/server.py --port 47830  # different port, rescan QR
 ```
 
 Binding and tokens:
 
 ```bash
-python3 core/server.py --host 127.0.0.1      # local testing only
-python3 core/server.py --host 0.0.0.0        # all interfaces; trusted LAN; warning
-python3 core/server.py --new-token           # rotate token, then start
-python3 core/server.py --print-token         # print token, then exit; startup hides it
-python3 core/server.py --token <TOKEN>       # testing only; history risk
-python3 core/server.py --allow-ip <IP>[,<IP>]  # repeatable; IPv4 only
-python3 core/server.py --allow-terminal      # master-token-only remote shell
-python3 core/server.py --tls-cert cert.pem --tls-key key.pem  # HTTPS
-MACSIDE_TOKEN=<TOKEN> python3 core/server.py
-MACSIDE_DEVICE_TTL_DAYS=30 python3 core/server.py  # expire unused phones
+python3 macos/server.py --host 127.0.0.1      # local testing only
+python3 macos/server.py --host 0.0.0.0        # all interfaces; trusted LAN; warning
+python3 macos/server.py --new-token           # rotate token, then start
+python3 macos/server.py --print-token         # print token, then exit; startup hides it
+python3 macos/server.py --token <TOKEN>       # testing only; history risk
+python3 macos/server.py --allow-ip <IP>[,<IP>]  # repeatable; IPv4 only
+python3 macos/server.py --allow-terminal      # master-token-only remote shell
+python3 macos/server.py --tls-cert cert.pem --tls-key key.pem  # HTTPS
+MACSIDE_TOKEN=<TOKEN> python3 macos/server.py
+MACSIDE_DEVICE_TTL_DAYS=30 python3 macos/server.py  # expire unused phones
 ```
 
 ---
@@ -55,7 +55,7 @@ MACSIDE_DEVICE_TTL_DAYS=30 python3 core/server.py  # expire unused phones
 ## Launch scripts
 
 ```bash
-zsh scripts/launch.sh --port 47830     # passes args to core/server.py
+zsh scripts/launch.sh --port 47830     # passes args to macos/server.py
 zsh scripts/launch.sh                  # update + permissions + server
 zsh scripts/app-server.sh --port 47830 # bundled runtime with app state dir
 ```
@@ -75,7 +75,7 @@ zsh scripts/make-release.sh [out.zip]
 
 `build-app.sh` creates `MacSide.app/Contents/Info.plist` on a fresh clone (the
 `MacSide.app/` bundle is git-ignored); releases then set every key explicitly.
-On a fresh checkout `python3 -m compileall -q core`, `zsh -n scripts/*.sh`, and
+On a fresh checkout `python3 -m compileall -q macos`, `zsh -n scripts/*.sh`, and
 the tests below are what CI runs.
 
 ---

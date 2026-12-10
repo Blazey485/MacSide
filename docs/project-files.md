@@ -8,10 +8,22 @@ Here is how the repo and the bundled app are laid out.
 MacSide/
 ├── MacSide.app/                          # native control center (window, QR, devices, updates)
 │   └── Contents/Resources/MacSide/       # full bundled runtime
-│       ├── core/                         # server + phone panel + app source
+│       ├── phone/                        # phone panel (markup, styles, behavior, PWA)
+│       ├── macos/                        # server + app source + logo
 │       ├── scripts/                      # runtime helpers
 │       ├── docs/                         # detailed topic guides
-│       └── README.md, TLDR.md, INSTALL.md, Brewfile
+│       └── README.md, TLDR.md, INSTALL.md, NAVIGATION.md, LICENSE, Brewfile
+├── phone/                                # files served to the phone browser
+│   ├── panel.html                        # phone UI markup
+│   ├── panel.css                         # phone UI styles
+│   ├── panel.js                          # phone UI behavior
+│   ├── sw.js                             # service worker (home-screen shell cache)
+│   ├── manifest.webmanifest              # PWA manifest
+│   └── logo-192.png                      # icon served to the phone panel
+├── macos/                                # Mac-side runtime
+│   ├── server.py                         # server + ACTIONS + auth
+│   ├── Logo.png                          # brand mark; app icon source
+│   └── app/                              # MacSideApp.m source (build-time only)
 ├── scripts/                              # runtime helpers + launch/update/build scripts
 ├── start.command                         # optional double-click starter
 ├── update.command                        # manual updater
@@ -21,21 +33,18 @@ MacSide/
 ├── TLDR.md                               # short quickstart
 ├── INSTALL.md                            # pretty install guide
 ├── NAVIGATION.md                         # map of every folder and file, and what it does
-├── docs/                                 # detailed topic guides
-└── core/                                 # runtime files, in one folder
-    ├── server.py                         # server + ACTIONS + auth
-    ├── panel.html                        # phone UI markup
-    ├── panel.css                         # phone UI styles
-    ├── panel.js                          # phone UI behavior
-    ├── logo-192.png                     # brand mark served to the phone panel; app icon source
-    ├── app/                              # MacSideApp.m source (build-time only)
-    └── LICENSE
+├── LICENSE                               # MIT license
+└── docs/                                 # detailed topic guides
 ```
 
-## The two folders that matter
+## The folders that matter
 
-`core/` holds everything the server needs at runtime. That is the Python server,
-the phone panel, and the logo.
+`phone/` holds everything served to the phone browser: the panel markup,
+styles, behavior, service worker, PWA manifest, and panel icon.
+
+`macos/` holds the Mac-side runtime: the Python server (`server.py`), the
+native app source (`app/MacSideApp.m`, build-time only), and the brand logo
+the app icon is generated from.
 
 `scripts/` holds the helper scripts, plus the launch, update, and build scripts.
 

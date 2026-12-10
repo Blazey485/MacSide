@@ -161,7 +161,7 @@ to turn it off.
 You can also enable it from the Mac with any one of these:
 
 ```bash
-python3 core/server.py --allow-terminal
+python3 macos/server.py --allow-terminal
 zsh scripts/app-server.sh --allow-terminal
 MACSIDE_ALLOW_TERMINAL=1 zsh scripts/launch.sh
 touch "$HOME/Library/Application Support/MacSide/state/allow_terminal"
@@ -186,7 +186,7 @@ These Mac-side methods need a restart. The startup output prints
 ## Edit `ACTIONS`
 
 For buttons that should ship with MacSide, add an entry to `ACTIONS` in
-`core/server.py`.
+`macos/server.py`.
 
 ```python
 "notes": {
@@ -241,7 +241,7 @@ Success output is capped at 4000 characters, and error output at 1500.
 ### Validate your change
 
 ```bash
-python3 -m py_compile core/server.py
+python3 -m py_compile macos/server.py
 PYTHONPATH=core python3 -c "import server; print(server.validate_actions(server.ACTIONS))"
 ```
 

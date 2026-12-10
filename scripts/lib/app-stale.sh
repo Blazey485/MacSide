@@ -29,9 +29,10 @@ macside_app_is_stale() {
         fi
     done
 
-    # Everything under core/ (server, panel, native app), scripts/ and docs/.
-    # A single -newer hit is enough; -quit stops at the first one.
-    if [ -n "$(/usr/bin/find "$app_dir/core" "$app_dir/scripts" "$app_dir/docs" \
+    # Everything under phone/ and macos/ (panel, server, native app),
+    # scripts/ and docs/. A single -newer hit is enough; -quit stops at
+    # the first one.
+    if [ -n "$(/usr/bin/find "$app_dir/phone" "$app_dir/macos" "$app_dir/scripts" "$app_dir/docs" \
         -type f \
         ! -path '*/__pycache__/*' \
         ! -name '.DS_Store' \

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # Created by @Blazey485 — MacSide · https://github.com/Blazey485/MacSide
 # SPDX-License-Identifier: MIT
-"""Server-level regression tests for core/server.py.
+"""Server-level regression tests for macos/server.py.
 
 Covers, among others:
   1. status/info caches refresh once at a time (no thundering herd),
@@ -20,7 +20,7 @@ import time
 import urllib.error
 import urllib.request
 
-# Isolate state BEFORE importing server: core/server.py captures STATE_DIR
+# Isolate state BEFORE importing server: macos/server.py captures STATE_DIR
 # (MACSIDE_STATE_DIR or repo .state) and MACSIDE_HOME (~/.macside) at import
 # time, and several tests write backups/scripts/devices through them. A
 # caller-provided MACSIDE_STATE_DIR is respected; HOME always points at a
@@ -32,7 +32,7 @@ os.environ["HOME"] = tempfile.mkdtemp(prefix="macside-test-home-")
 # would otherwise fire a "File received" notification for each one.
 os.environ["MACSIDE_DISABLE_NOTIFICATIONS"] = "1"
 
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "core"))
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "macos"))
 import server  # noqa: E402
 
 TOKEN = "integration-test-token"
@@ -791,10 +791,10 @@ finally:
 # 10. Theme list consistency across server whitelist, panel and Mac app
 # ---------------------------------------------------------------------------
 print("10. theme lists stay in sync")
-_core_dir = Path(__file__).resolve().parent.parent / "core"
-_panel_js = (_core_dir / "panel.js").read_text(encoding="utf-8")
-_panel_css = (_core_dir / "panel.css").read_text(encoding="utf-8")
-_mac_app = (_core_dir / "app" / "MacSideApp.m").read_text(encoding="utf-8")
+_repo_dir = Path(__file__).resolve().parent.parent
+_panel_js = (_repo_dir / "phone" / "panel.js").read_text(encoding="utf-8")
+_panel_css = (_repo_dir / "phone" / "panel.css").read_text(encoding="utf-8")
+_mac_app = (_repo_dir / "macos" / "app" / "MacSideApp.m").read_text(encoding="utf-8")
 for _theme in server.PHONE_THEMES:
     # "standard" is the unscoped :root palette in panel.css (no
     # [data-theme="standard"] block needed); every other theme overrides it.

@@ -180,7 +180,7 @@ for info in archive.infolist():
         parent = os.path.dirname(parent)
 
 required = (
-    "MacSide/core/server.py",
+    "MacSide/macos/server.py",
     "MacSide/scripts/update.sh",
     "MacSide/MacSide.app/Contents/Info.plist",
     "MacSide/MacSide.app/Contents/MacOS/MacSide",

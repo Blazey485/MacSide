@@ -1,7 +1,7 @@
 // Created by @Blazey485 — MacSide · https://github.com/Blazey485/MacSide
 // SPDX-License-Identifier: MIT
-// Lint config for the phone panel (core/panel.js) and the service worker
-// (core/sw.js). Install dev deps with `bun install` (or `npm install`), then
+// Lint config for the phone panel (phone/panel.js) and the service worker
+// (phone/sw.js). Install dev deps with `bun install` (or `npm install`), then
 // run `bun run lint` / `npm run lint`.
 const js = require('@eslint/js');
 
@@ -71,7 +71,7 @@ const workerGlobals = {
 module.exports = [
   js.configs.recommended,
   {
-    files: ['core/panel.js'],
+    files: ['phone/panel.js'],
     languageOptions: {
       ecmaVersion: 2022,
       sourceType: 'script',
@@ -79,7 +79,7 @@ module.exports = [
     }
   },
   {
-    files: ['core/sw.js'],
+    files: ['phone/sw.js'],
     languageOptions: {
       ecmaVersion: 2022,
       sourceType: 'script',

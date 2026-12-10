@@ -2,7 +2,7 @@
 
 <div align="center">
 
-<img src="core/Logo.png" alt="MacSide logo" width="130" />
+<img src="macos/Logo.png" alt="MacSide logo" width="130" />
 
 <p>
   <a href="https://github.com/Blazey485/MacSide/releases/latest/download/MacSide.dmg"><img src="https://img.shields.io/badge/Download-MacSide.dmg-2ea44f?style=for-the-badge&amp;logo=apple" alt="Download MacSide.dmg" /></a>
@@ -107,7 +107,7 @@ it never takes tokens from parent folders. See the security notes in
 [README.md](README.md#security).
 
 **Manual terminal path:** `cd /path/to/MacSide && zsh scripts/launch.sh` or
-`python3 core/server.py`. Use `--port 47830` if 47829 is busy, then use the new
+`python3 macos/server.py`. Use `--port 47830` if 47829 is busy, then use the new
 URL/QR. `update.command` or `zsh scripts/update.sh` still updates manually.
 
 ---

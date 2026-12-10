@@ -35,31 +35,38 @@ if [ "${1:-}" = "--apply" ]; then
     [ -f "$HELPER" ] || { echo "Update verification helper is missing." >&2; exit 1; }
     /bin/zsh "$HELPER" verify-app "$SRC/MacSide.app" "$TEAM_ID" || exit 1
     if [ -d "$SRC/MacSide.app" ]; then
-        for p in "$DST/core" "$DST/scripts" "$DST/MacSide.app"; do
+        for p in "$DST/core" "$DST/phone" "$DST/macos" "$DST/scripts" "$DST/MacSide.app"; do
             if [ -L "$p" ]; then echo "Refusing to write through symlink: $p" >&2; exit 1; fi
         done
     fi
 
-    /bin/mkdir -p "$DST/core" || exit 1
-    for name in server.py panel.html panel.css panel.js Logo.png logo-192.png manifest.webmanifest sw.js LICENSE; do
-        if [ -f "$SRC/core/$name" ]; then
-            if [ -L "$DST/core/$name" ]; then exit 1; fi
-            /bin/cp "$SRC/core/$name" "$DST/core/$name" || exit 1
+    /bin/mkdir -p "$DST/phone" "$DST/macos" || exit 1
+    for name in panel.html panel.css panel.js logo-192.png manifest.webmanifest sw.js; do
+        if [ -f "$SRC/phone/$name" ]; then
+            if [ -L "$DST/phone/$name" ]; then exit 1; fi
+            /bin/cp "$SRC/phone/$name" "$DST/phone/$name" || exit 1
+        fi
+    done
+    for name in server.py Logo.png; do
+        if [ -f "$SRC/macos/$name" ]; then
+            if [ -L "$DST/macos/$name" ]; then exit 1; fi
+            /bin/cp "$SRC/macos/$name" "$DST/macos/$name" || exit 1
         fi
     done
     if [ -d "$SRC/docs" ]; then
         [ -L "$DST/docs" ] && exit 1
         /usr/bin/ditto "$SRC/docs" "$DST/docs" >/dev/null 2>&1 || exit 1
     fi
-    for name in README.md TLDR.md INSTALL.md Brewfile install-helpers.command; do
+    for name in README.md TLDR.md INSTALL.md NAVIGATION.md LICENSE Brewfile install-helpers.command; do
         if [ -f "$SRC/$name" ]; then
             if [ -L "$DST/$name" ]; then exit 1; fi
             /bin/cp -p "$SRC/$name" "$DST/$name" || exit 1
         fi
     done
-    # Older releases kept docs and the Brewfile in core/. Clean up on upgrade.
-    /bin/rm -f "$DST/core/README.md" "$DST/core/TLDR.md" "$DST/core/INSTALL.txt" \
-        "$DST/core/Brewfile" || exit 1
+    # Older releases kept the whole runtime in core/ (and even older ones kept
+    # docs and the Brewfile there too). The layout is now phone/ + macos/ with
+    # LICENSE at the root; remove the stale folder on upgrade.
+    /bin/rm -rf "$DST/core" || exit 1
     for name in start.command update.command; do
         if [ -L "$DST/$name" ]; then exit 1; fi
         /bin/cp "$SRC/$name" "$DST/$name" || exit 1

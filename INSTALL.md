@@ -2,7 +2,7 @@
 
 <div align="center">
 
-<img src="core/Logo.png" alt="MacSide logo" width="170" />
+<img src="macos/Logo.png" alt="MacSide logo" width="170" />
 
 <p>
   <a href="https://github.com/Blazey485/MacSide/releases/latest/download/MacSide.dmg"><img src="https://img.shields.io/badge/Download-MacSide.dmg-2ea44f?style=for-the-badge&amp;logo=apple" alt="Download MacSide.dmg" /></a>
@@ -161,7 +161,7 @@ The **>_** button in the phone panel runs saved scripts in a new Rex tab (or Gho
 Enable it on the phone via **Settings → Terminal access → Enable Run in Terminal**, read the warning, and confirm. Or from the Mac:
 
 ```bash
-python3 core/server.py --allow-terminal
+python3 macos/server.py --allow-terminal
 zsh scripts/app-server.sh --allow-terminal
 MACSIDE_ALLOW_TERMINAL=1 zsh scripts/launch.sh
 touch "$HOME/Library/Application Support/MacSide/state/allow_terminal"

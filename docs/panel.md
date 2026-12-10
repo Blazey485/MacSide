@@ -188,7 +188,7 @@ Favorite more from **i** or Arrange. Saved layouts keep your choices.
 
 The shipped `ACTIONS` list has **42 buttons**.
 
-Restart the server after editing `core/server.py`, then reload the page. The
+Restart the server after editing `macos/server.py`, then reload the page. The
 internal names are in `GET /actions`.
 
 Buttons marked **(menu)** are available from **Settings → More actions**. They
@@ -287,7 +287,7 @@ the bottom **More** tab. The rest live under **All panels**.
 - **Home:** clock, live status cards, as many pinned buttons as you like, and
   one-tap links to Scenes, System, and Ping.
 
-- **Scenes:** whitelisted mini-routines defined in `core/server.py`, plus scenes
+- **Scenes:** whitelisted mini-routines defined in `macos/server.py`, plus scenes
   built on the phone.
 
   A scene may only call existing actions. It never accepts commands from the
@@ -379,7 +379,7 @@ position, and duration.
 cores, volume, and mute. `/clipboard` powers Clips.
 
 New phones get a full-screen Home Screen shortcut through
-`core/manifest.webmanifest`, plus the Apple mobile web-app meta tags.
+`phone/manifest.webmanifest`, plus the Apple mobile web-app meta tags.
 
-`core/sw.js` adds an offline shell where the browser allows service workers, on
+`phone/sw.js` adds an offline shell where the browser allows service workers, on
 HTTPS or localhost.

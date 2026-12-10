@@ -21,7 +21,7 @@ os.environ.setdefault(
     "MACSIDE_STATE_DIR", tempfile.mkdtemp(prefix="macside-test-state-"))
 os.environ["HOME"] = tempfile.mkdtemp(prefix="macside-test-home-")
 
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "core"))
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "macos"))
 import server  # noqa: E402
 
 OPENSSL = server.OPENSSL_BIN

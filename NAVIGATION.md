@@ -13,7 +13,7 @@
 </p>
 
 <sub>New here? Start with <b><a href="TLDR.md">TL;DR</a></b> to run MacSide, or <b><a href="docs/quick-start.md">Quick start</a></b> for the guided version.<br />
-Working on the code? This page is the map — <a href="#core">core/</a> runs the app, <a href="#scripts">scripts/</a> does the actions and builds, <a href="#docs">docs/</a> explains everything.</sub>
+Working on the code? This page is the map — <a href="#macos">macos/</a> runs on the Mac, <a href="#phone">phone/</a> runs in the browser, <a href="#scripts">scripts/</a> does the actions and builds, <a href="#docs">docs/</a> explains everything.</sub>
 
 </div>
 
@@ -26,7 +26,7 @@ Working on the code? This page is the map — <a href="#core">core/</a> runs the
 <table align="center">
   <tr>
     <td align="center">📂<br /><b><a href="#root">Root</a></b><br /><small>entry points, docs, dev config</small></td>
-    <td align="center">📱<br /><b><a href="#core">core/</a></b><br /><small>the runtime that ships</small></td>
+    <td align="center">📱<br /><b><a href="#phone">phone/</a> + <a href="#macos">macos/</a></b><br /><small>panel UI + Mac runtime</small></td>
     <td align="center">🔧<br /><b><a href="#scripts">scripts/</a></b><br /><small>actions, launch, updates, builds</small></td>
     <td align="center">📚<br /><b><a href="#docs">docs/</a></b><br /><small>topic guides by audience</small></td>
   </tr>
@@ -44,15 +44,15 @@ Working on the code? This page is the map — <a href="#core">core/</a> runs the
 
 <table align="center">
   <tr>
-    <td align="center">📱<br /><b>Phone browser</b><br /><small>core/panel.html, panel.css, panel.js</small></td>
+    <td align="center">📱<br /><b>Phone browser</b><br /><small>phone/panel.html, panel.css, panel.js</small></td>
   </tr>
   <tr><td align="center">⬇️<br /><small>QR + short-lived pairing code</small></td></tr>
   <tr>
-    <td align="center">🖥️<br /><b>MacSide.app</b> <small>(core/app/MacSideApp.m)</small><br /><small>menu-bar control center, devices, themes, updates</small></td>
+    <td align="center">🖥️<br /><b>MacSide.app</b> <small>(macos/app/MacSideApp.m)</small><br /><small>menu-bar control center, devices, themes, updates</small></td>
   </tr>
   <tr><td align="center">⬇️</td></tr>
   <tr>
-    <td align="center">⚙️<br /><b>core/server.py</b><br /><small>whitelist of predefined actions, RSA-OAEP encrypted auth, pairing</small></td>
+    <td align="center">⚙️<br /><b>macos/server.py</b><br /><small>whitelist of predefined actions, RSA-OAEP encrypted auth, pairing</small></td>
   </tr>
   <tr><td align="center">⬇️<br /><small>fixed script names only — the phone never picks a path or command</small></td></tr>
   <tr>
@@ -79,33 +79,44 @@ Working on the code? This page is the map — <a href="#core">core/</a> runs the
 | [`start.command`](start.command) | 🚀 Double-click starter (Finder). Prefers the Rex launcher app, falls back to Terminal, then runs `scripts/launch.sh`. |
 | [`update.command`](update.command) | 🔄 Double-click updater. Fetches the newest MacSide version from GitHub via `scripts/update.sh`. |
 | [`install-helpers.command`](install-helpers.command) | 🧰 Finder double-click wrapper that runs `scripts/install-helpers.sh` to install the optional Homebrew helpers. |
-| [`Brewfile`](Brewfile) | 🍺 Optional Homebrew helpers (for example `blueutil` for Bluetooth toggling). Safe to skip — MacSide runs without them. |
+| [`Brewfile`](Brewfile) | 🍺 Optional Homebrew helpers (for example `blueutil` for Privacy mode's Bluetooth-off). Safe to skip — MacSide runs without them. |
 | [`package.json`](package.json) | 📦 Dev tooling only (ESLint). Also the **single source of truth for the version** — `scripts/build-app.sh` reads it. The shipped app has no dependencies. Run `npm test` or `npm run check` here. |
 | [`bun.lock`](bun.lock) | 🔒 Lockfile for the dev dependencies in `package.json` (used with `bun install`). CI installs with npm instead — both work. |
-| [`eslint.config.js`](eslint.config.js) | 🔍 Lint config for `core/panel.js` and `core/sw.js`, with an explicit list of browser globals so new undeclared globals fail loudly. |
+| [`eslint.config.js`](eslint.config.js) | 🔍 Lint config for `phone/panel.js` and `phone/sw.js`, with an explicit list of browser globals so new undeclared globals fail loudly. |
 | [`.editorconfig`](.editorconfig) | 📏 Editor conventions: UTF-8, LF line endings, final newline, 2-space indent for web files, 4-space for Python and shell. Guidance only, not enforced by CI. |
 | [`.gitignore`](.gitignore) | 🙈 Keeps private runtime state, the built app, release archives, logs, and Finder noise out of git. See [Not in git](#local-only) below. |
+| [`LICENSE`](LICENSE) | ⚖️ MIT license text, at the root so every copy (repo, app bundle, release ZIP) carries it in the obvious place. |
 
 ---
 
-<a id="core"></a>
+<a id="phone"></a>
 
-## 📱 `core/` — the runtime that ships
+## 📱 `phone/` — the phone side
 
-Everything the server needs at runtime lives here, in one folder. This folder is copied into the app bundle and the release ZIP as-is.
+Everything served to the phone browser lives here. The server reads these files fresh on every request, and they are copied into the app bundle and the release ZIP as-is.
 
 | File | What it does |
 |---|---|
-| [`core/server.py`](core/server.py) | ⚙️ The heart of MacSide: a Python-stdlib-only HTTP(S) server. Holds the whitelist of predefined **ACTIONS**, encrypted admin auth (RSA-OAEP-SHA256, fail-closed), device pairing and permission levels (trusted / spectate / admin), file transfer, scenes, clips, backup, and themes endpoints. |
-| [`core/panel.html`](core/panel.html) | 📱 Phone panel markup: the big buttons, groups, and pages served to the phone browser. |
-| [`core/panel.css`](core/panel.css) | 🎨 Phone panel styles, including all the themes (Dark, OLED, Nord, Dracula, and friends). |
-| [`core/panel.js`](core/panel.js) | 🖱️ Phone panel behaviour: button actions, view options, and building the encrypted auth header before every request. |
-| [`core/sw.js`](core/sw.js) | 📲 Minimal service worker for the Add-to-Home-Screen shortcut. Caches only the static shell — API calls always go to the live server. |
-| [`core/manifest.webmanifest`](core/manifest.webmanifest) | 🏠 PWA manifest (name, icons, start URL) so the panel installs nicely as a home-screen shortcut. |
-| [`core/Logo.png`](core/Logo.png) | 🖼️ The full brand mark. Shown in the README and used as the source for the macOS app icon (padded to a square by `scripts/make-icon.py` at build time). |
-| [`core/logo-192.png`](core/logo-192.png) | 🔹 The 192px icon actually served to the phone panel and PWA manifest. |
-| [`core/LICENSE`](core/LICENSE) | ⚖️ MIT license text. Kept inside `core/` so every runtime copy carries it. |
-| [`core/app/MacSideApp.m`](core/app/MacSideApp.m) | 🖥️ Source of the native menu-bar control-center app: window, QR pairing, device approval, theme picker, updates, and popover. Compiled by `scripts/build-app.sh` — build-time only, never served. |
+| [`phone/panel.html`](phone/panel.html) | 📱 Phone panel markup: the big buttons, groups, and pages served to the phone browser. |
+| [`phone/panel.css`](phone/panel.css) | 🎨 Phone panel styles, including all the themes (Dark, OLED, Nord, Dracula, and friends). |
+| [`phone/panel.js`](phone/panel.js) | 🖱️ Phone panel behaviour: button actions, view options, and building the encrypted auth header before every request. |
+| [`phone/sw.js`](phone/sw.js) | 📲 Minimal service worker for the Add-to-Home-Screen shortcut. Caches only the static shell — API calls always go to the live server. |
+| [`phone/manifest.webmanifest`](phone/manifest.webmanifest) | 🏠 PWA manifest (name, icons, start URL) so the panel installs nicely as a home-screen shortcut. |
+| [`phone/logo-192.png`](phone/logo-192.png) | 🔹 The 192px icon actually served to the phone panel and PWA manifest. |
+
+---
+
+<a id="macos"></a>
+
+## 🖥️ `macos/` — the Mac side
+
+The server, the native app source, and the brand logo. The server and app run from here; `scripts/` (top-level, shared) does the actual macOS actions.
+
+| File | What it does |
+|---|---|
+| [`macos/server.py`](macos/server.py) | ⚙️ The heart of MacSide: a Python-stdlib-only HTTP(S) server. Holds the whitelist of predefined **ACTIONS**, encrypted admin auth (RSA-OAEP-SHA256, fail-closed), device pairing and permission levels (trusted / spectate / admin), file transfer, scenes, clips, backup, and themes endpoints. Serves the `phone/` files and runs the `scripts/` helpers. |
+| [`macos/Logo.png`](macos/Logo.png) | 🖼️ The full brand mark. Shown in the README and used as the source for the macOS app icon (padded to a square by `scripts/make-icon.py` at build time). |
+| [`macos/app/MacSideApp.m`](macos/app/MacSideApp.m) | 🖥️ Source of the native menu-bar control-center app: window, QR pairing, device approval, theme picker, updates, and popover. Compiled by `scripts/build-app.sh` — build-time only, never served. |
 
 > 💡 **Naming note:** `Logo.png` (capital L, the big brand/source image) and `logo-192.png` (the small served icon) look alike on purpose — one is the artwork, the other is the resized copy the phone gets.
 
@@ -121,7 +132,7 @@ Thirty-odd small scripts in two flavours: **runtime helpers** the server and app
 
 | File | What it does |
 |---|---|
-| [`scripts/launch.sh`](scripts/launch.sh) | Terminal starter: asks for macOS permissions, pulls the newest version, then starts `core/server.py`. Arguments pass straight through to the server. |
+| [`scripts/launch.sh`](scripts/launch.sh) | Terminal starter: asks for macOS permissions, pulls the newest version, then starts `macos/server.py`. Arguments pass straight through to the server. |
 | [`scripts/app-server.sh`](scripts/app-server.sh) | Runs the bundled server the way the native app does, with `MACSIDE_STATE_DIR` pointing at app state outside the bundle so tokens and approvals survive updates. |
 | [`scripts/ensure-python.sh`](scripts/ensure-python.sh) | Sourced by the starter scripts. Makes sure a usable Python 3 exists, using only the shell so it works before Python does. |
 | [`scripts/request-permissions.sh`](scripts/request-permissions.sh) | Triggers the macOS permission prompts the panel buttons need (a script can prompt, never grant). |
@@ -163,8 +174,8 @@ Thirty-odd small scripts in two flavours: **runtime helpers** the server and app
 
 | File | What it does |
 |---|---|
-| [`scripts/build-app.sh`](scripts/build-app.sh) | 🏗️ Builds the universal `MacSide.app` from `core/app/MacSideApp.m` and bundles `core/`, `scripts/`, `docs/`, and the root guides into `Contents/Resources/MacSide`. Reads the version from `package.json`. |
-| [`scripts/make-icon.py`](scripts/make-icon.py) | 🖼️ Pads `core/Logo.png` to a transparent square PNG so `build-app.sh` can generate the macOS icon set without stretching it. |
+| [`scripts/build-app.sh`](scripts/build-app.sh) | 🏗️ Builds the universal `MacSide.app` from `macos/app/MacSideApp.m` and bundles `phone/`, `macos/`, `scripts/`, `docs/`, and the root guides into `Contents/Resources/MacSide`. Reads the version from `package.json`. |
+| [`scripts/make-icon.py`](scripts/make-icon.py) | 🖼️ Pads `macos/Logo.png` to a transparent square PNG so `build-app.sh` can generate the macOS icon set without stretching it. |
 | [`scripts/make-release.sh`](scripts/make-release.sh) | 📦 Builds `MacSide.zip` with only the files needed to run MacSide, plus `SHA256SUMS`. Refuses to package an unsigned app by default (publishing gate). |
 | [`scripts/make-dmg.sh`](scripts/make-dmg.sh) | 💿 Builds the drag-to-Applications disk image containing `MacSide.app`. Packaging only — the app bundle is already self-contained. |
 | [`scripts/sign-and-notarize.sh`](scripts/sign-and-notarize.sh) | ✍️ Developer ID signs and notarizes `MacSide.app`, then rebuilds the release ZIP and checksum manifest. For the maintainer release flow. |
@@ -251,7 +262,7 @@ These exist on disk while you run or build MacSide, but are deliberately **never
 
 - **LF line endings and final newlines** everywhere (see `.editorconfig`).
 - **Docs are split by audience:** if you installed the app, follow `docs/quick-start.md`; if you run from source or build releases, add `docs/commands.md` and `docs/project-files.md`.
-- **Big files, deliberately:** `core/server.py`, `core/panel.js`, and `core/app/MacSideApp.m` are large single files. They are kept whole so the runtime copies as one folder with no build step — the test suites in `tests/` are the safety net while editing them.
+- **Big files, deliberately:** `macos/server.py`, `phone/panel.js`, and `macos/app/MacSideApp.m` are large single files. They are kept whole so the runtime needs no build step for the server/panel — the test suites in `tests/` are the safety net while editing them.
 
 ---
 

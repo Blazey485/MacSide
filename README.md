@@ -2,7 +2,7 @@
 
 <div align="center">
 
-<img src="core/Logo.png" alt="MacSide logo" width="170" />
+<img src="macos/Logo.png" alt="MacSide logo" width="170" />
 
 <h3>Control your Mac from your phone — locally.</h3>
 
@@ -25,7 +25,7 @@
 A local, whitelist-only control panel for **macOS**, driven from a phone browser.
 
 MacSide runs a small HTTP server on the Mac. The phone opens a page of large
-buttons served from `core/panel.html`, `panel.css`, and `panel.js`. Each button
+buttons served from `phone/panel.html`, `panel.css`, and `panel.js`. Each button
 runs one predefined action. The panel does **not** expose arbitrary shell
 commands, argv, or arbitrary file access. **No phone app, no cloud, no
 third-party Python packages.** Trusted LAN only; do not expose the port to the
@@ -146,7 +146,7 @@ reverse proxy), no sandbox. See [Security](docs/security.md) for trust boundarie
 
 ## License
 
-**MIT**. See [LICENSE](core/LICENSE).
+**MIT**. See [LICENSE](LICENSE).
 
 ---
 

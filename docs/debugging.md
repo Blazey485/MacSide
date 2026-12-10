@@ -124,7 +124,7 @@ Too many failed attempts. Wait about a minute, then try again (pairing and auth 
 ## Where to look for logs
 
 - In the app: **Server** tab shows a scrubbed server log (tokens redacted).
-- Manual runs: terminal output from `python3 core/server.py` / `scripts/launch.sh`.
+- Manual runs: terminal output from `python3 macos/server.py` / `scripts/launch.sh`.
 - App state (advanced): `~/Library/Application Support/MacSide/state/` (do not share contents publicly).
 
 ---

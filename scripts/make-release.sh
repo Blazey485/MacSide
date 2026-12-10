@@ -22,7 +22,7 @@ case "$OUT" in
 esac
 
 # Keep the committed universal app current with its source. The check covers
-# every bundled file (core/, scripts/, docs/, top-level runtime), not just the
+# every bundled file (phone/, macos/, scripts/, docs/, top-level runtime), not just the
 # native sources, so a stale server or panel can never be packaged silently.
 # MACSIDE_SKIP_APP_BUILD=1 is honoured for callers that already built the app
 # (CI builds once and reuses the binary); sign-and-notarize.sh builds before
@@ -52,15 +52,19 @@ fi
 TMP="$(/usr/bin/mktemp -d /tmp/macside-release.XXXXXX)"
 trap '/bin/rm -rf "$TMP"' EXIT
 STAGE="$TMP/MacSide"
-/bin/mkdir -p "$STAGE/core" "$STAGE/scripts"
+/bin/mkdir -p "$STAGE/phone" "$STAGE/macos" "$STAGE/scripts"
 /usr/bin/ditto "$APP_DIR/docs" "$STAGE/docs"
 
-# Runtime stays in one core/ folder. Docs and topic guides stay at the top
-# level so they are easy to find in the ZIP, just like on GitHub.
-for name in server.py panel.html panel.css panel.js Logo.png logo-192.png manifest.webmanifest sw.js LICENSE; do
-    /bin/cp "$APP_DIR/core/$name" "$STAGE/core/$name"
+# Phone-side files go in phone/, Mac-side runtime in macos/. Docs and topic
+# guides stay at the top level so they are easy to find in the ZIP, just
+# like on GitHub.
+for name in panel.html panel.css panel.js logo-192.png manifest.webmanifest sw.js; do
+    /bin/cp "$APP_DIR/phone/$name" "$STAGE/phone/$name"
 done
-for name in README.md TLDR.md INSTALL.md NAVIGATION.md Brewfile install-helpers.command; do
+for name in server.py Logo.png; do
+    /bin/cp "$APP_DIR/macos/$name" "$STAGE/macos/$name"
+done
+for name in README.md TLDR.md INSTALL.md NAVIGATION.md LICENSE Brewfile install-helpers.command; do
     /bin/cp -p "$APP_DIR/$name" "$STAGE/$name"
 done
 /bin/cp "$APP_DIR/start.command" "$APP_DIR/update.command" "$STAGE/"

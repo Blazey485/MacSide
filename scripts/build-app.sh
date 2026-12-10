@@ -7,8 +7,8 @@ set -eu
 
 APP_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 APP="$APP_DIR/MacSide.app"
-SRC="$APP_DIR/core/app/MacSideApp.m"
-LOGO="$APP_DIR/core/Logo.png"
+SRC="$APP_DIR/macos/app/MacSideApp.m"
+LOGO="$APP_DIR/macos/Logo.png"
 OUT="$APP/Contents/MacOS/MacSide"
 RESOURCES="$APP/Contents/Resources/MacSide"
 ICON="$APP/Contents/Resources/MacSide.icns"
@@ -79,10 +79,11 @@ resample_icon 1024 icon_512x512@2x
 # Copy only source/runtime files. State, git metadata, old archives, and the
 # app bundle itself never go inside the app.
 /bin/rm -rf "$RESOURCES"
-/usr/bin/ditto "$APP_DIR/core" "$RESOURCES/core"
+/usr/bin/ditto "$APP_DIR/phone" "$RESOURCES/phone"
+/usr/bin/ditto "$APP_DIR/macos" "$RESOURCES/macos"
 /usr/bin/ditto "$APP_DIR/scripts" "$RESOURCES/scripts"
 /usr/bin/ditto "$APP_DIR/docs" "$RESOURCES/docs"
-for name in README.md TLDR.md INSTALL.md NAVIGATION.md Brewfile install-helpers.command start.command update.command; do
+for name in README.md TLDR.md INSTALL.md NAVIGATION.md LICENSE Brewfile install-helpers.command start.command update.command; do
     [ -e "$APP_DIR/$name" ] && /bin/cp -p "$APP_DIR/$name" "$RESOURCES/$name"
 done
 /bin/chmod +x "$RESOURCES/Brewfile" "$RESOURCES"/*.command "$RESOURCES"/scripts/*.sh 2>/dev/null || true

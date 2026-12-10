@@ -1138,7 +1138,7 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
     NSString *resource = [[NSBundle mainBundle] resourcePath] ?: @"";
     NSArray *candidates = @[
         [resource stringByAppendingPathComponent:@"MacSide.icns"],
-        [resource stringByAppendingPathComponent:@"MacSide/core/Logo.png"]
+        [resource stringByAppendingPathComponent:@"MacSide/macos/Logo.png"]
     ];
     for (NSString *path in candidates) {
         if (![[NSFileManager defaultManager] fileExistsAtPath:path]) {
@@ -1211,7 +1211,7 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
         NSString *resource = [[NSBundle mainBundle] resourcePath] ?: @"";
         NSArray *candidates = @[
             [resource stringByAppendingPathComponent:@"MacSide.icns"],
-            [resource stringByAppendingPathComponent:@"MacSide/core/Logo.png"]
+            [resource stringByAppendingPathComponent:@"MacSide/macos/Logo.png"]
         ];
         for (NSString *path in candidates) {
             if (![[NSFileManager defaultManager] fileExistsAtPath:path]) {
@@ -1574,7 +1574,7 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
 - (NSString *)runtimePath {
     NSString *resource = [[NSBundle mainBundle] resourcePath] ?: NSHomeDirectory();
     NSString *path = [resource stringByAppendingPathComponent:@"MacSide"];
-    if ([[NSFileManager defaultManager] fileExistsAtPath:[path stringByAppendingPathComponent:@"core/server.py"]]) {
+    if ([[NSFileManager defaultManager] fileExistsAtPath:[path stringByAppendingPathComponent:@"macos/server.py"]]) {
         return path;
     }
     // Convenience for running the .m file from a local build directory.

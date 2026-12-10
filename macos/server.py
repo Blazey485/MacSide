@@ -9,13 +9,13 @@ in ACTIONS below. There is no shell, no arbitrary command input, and no file
 server. It binds to one LAN IP and requires a bearer token.
 
 Run:
-    python3 core/server.py
+    python3 macos/server.py
 
 Useful:
-    python3 core/server.py --new-token       rotate the token, then start
-    python3 core/server.py --print-token     print the current token, then exit
-    python3 core/server.py --host 127.0.0.1  local test only (phone cannot reach it)
-    python3 core/server.py --port 47830
+    python3 macos/server.py --new-token       rotate the token, then start
+    python3 macos/server.py --print-token     print the current token, then exit
+    python3 macos/server.py --host 127.0.0.1  local test only (phone cannot reach it)
+    python3 macos/server.py --port 47830
 
 Everything you can change is in the ACTIONS block. Restart after editing.
 """
@@ -44,14 +44,15 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import unquote, urlparse
 
-CORE_DIR = Path(__file__).resolve().parent
-APP_DIR = CORE_DIR.parent
-PANEL_FILE = CORE_DIR / "panel.html"
-PANEL_CSS = CORE_DIR / "panel.css"
-PANEL_JS = CORE_DIR / "panel.js"
-PANEL_LOGO = CORE_DIR / "logo-192.png"
-PANEL_MANIFEST = CORE_DIR / "manifest.webmanifest"
-PANEL_SW = CORE_DIR / "sw.js"
+MACOS_DIR = Path(__file__).resolve().parent
+APP_DIR = MACOS_DIR.parent
+PHONE_DIR = APP_DIR / "phone"
+PANEL_FILE = PHONE_DIR / "panel.html"
+PANEL_CSS = PHONE_DIR / "panel.css"
+PANEL_JS = PHONE_DIR / "panel.js"
+PANEL_LOGO = PHONE_DIR / "logo-192.png"
+PANEL_MANIFEST = PHONE_DIR / "manifest.webmanifest"
+PANEL_SW = PHONE_DIR / "sw.js"
 PANEL_FILES = (
     PANEL_FILE,
     PANEL_CSS,
@@ -4312,7 +4313,7 @@ class MacSideHandler(BaseHTTPRequestHandler):
         if entry is None:
             self._send_json(
                 500,
-                {"ok": False, "message": "panel.html is missing next to server.py."},
+                {"ok": False, "message": "panel.html is missing from the phone folder."},
             )
             return
         # The Mac app writes ui.json; serve its phone color as the starting
@@ -4383,7 +4384,7 @@ class MacSideHandler(BaseHTTPRequestHandler):
         if entry is None:
             self._send_json(
                 500,
-                {"ok": False, "message": missing_name + " is missing next to server.py."},
+                {"ok": False, "message": missing_name + " is missing from the phone folder."},
             )
             return
         self._send_asset(entry, content_type)
@@ -6424,12 +6425,12 @@ def main():
         description="Whitelist-only control panel for your Mac, served to a phone browser.",
         epilog=(
             "Examples:\n"
-            "  python3 core/server.py\n"
-            "  python3 core/server.py --new-token\n"
-            "  python3 core/server.py --print-token\n"
-            "  python3 core/server.py --allow-ip 192.168.0.123\n"
-            "  python3 core/server.py --print-qr      print the setup QR (short-lived pairing code)\n"
-            "  python3 core/server.py --host 127.0.0.1 --port 47830"
+            "  python3 macos/server.py\n"
+            "  python3 macos/server.py --new-token\n"
+            "  python3 macos/server.py --print-token\n"
+            "  python3 macos/server.py --allow-ip 192.168.0.123\n"
+            "  python3 macos/server.py --print-qr      print the setup QR (short-lived pairing code)\n"
+            "  python3 macos/server.py --host 127.0.0.1 --port 47830"
         ),
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
@@ -6549,7 +6550,7 @@ def main():
     for panel_file in PANEL_FILES:
         if not panel_file.exists():
             print(
-                "ERROR: %s is missing next to server.py." % panel_file.name,
+                "ERROR: %s is missing from the phone folder." % panel_file.name,
                 file=sys.stderr,
             )
             return 2
@@ -6564,7 +6565,7 @@ def main():
             print(
                 "Could not detect a private LAN IPv4 address.\n"
                 "Find it with: ipconfig getifaddr en0\n"
-                "Then run: python3 core/server.py --host <that-ip>",
+                "Then run: python3 macos/server.py --host <that-ip>",
                 file=sys.stderr,
             )
             return 2

@@ -236,7 +236,7 @@ The manual terminal path still works if you prefer it:
 ```bash
 cd /path/to/MacSide
 zsh scripts/launch.sh --port 47830   # update check, permissions, then server
-# or: python3 core/server.py --port 47830
+# or: python3 macos/server.py --port 47830
 ```
 
 Here is what `scripts/launch.sh` does:
@@ -247,9 +247,9 @@ Here is what `scripts/launch.sh` does:
 
 3. Starts `scripts/request-permissions.sh` in the background.
 
-4. Runs `exec core/server.py`.
+4. Runs `exec macos/server.py`.
 
-`core/panel.html`, `core/panel.css`, and `core/panel.js` are read fresh on every
+`phone/panel.html`, `phone/panel.css`, and `phone/panel.js` are read fresh on every
 request.
 
 Only one process can use the chosen port. Stop the other server or pick a
