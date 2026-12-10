@@ -158,19 +158,6 @@
 				</div>
 			</div>
 			<div class="deck-stage">
-				<nav
-					id="tabs"
-					class="tabs"
-					role="tablist"
-					aria-label="Action groups"
-				></nav>
-				<nav
-					id="subtabs"
-					class="tabs subtabs"
-					role="tablist"
-					aria-label="Sub groups"
-					hidden
-				></nav>
 				<div
 					id="filterbar"
 					class="filterbar"
@@ -184,8 +171,8 @@
 						autocorrect="off"
 						spellcheck="false"
 						enterkeyhint="search"
-						placeholder="Filter buttons"
-						aria-label="Filter buttons"
+						placeholder="Search buttons"
+						aria-label="Search buttons"
 					/>
 					<span
 						id="filterCount"
@@ -257,51 +244,31 @@
 					<button
 						class="nav-btn"
 						type="button"
-						data-nav="buttons"
-						aria-label="Actions"
+						data-nav="scenes"
+						aria-label="Scenes"
 					>
-						<span class="nav-icon" aria-hidden="true">&#9638;</span>
-						<span class="nav-label">Actions</span>
+						<span class="nav-icon" aria-hidden="true">&#10024;</span>
+						<span class="nav-label">Scenes</span>
 					</button>
 					<button
 						class="nav-btn"
 						type="button"
-						data-nav="pages"
+						data-nav="backup"
+						aria-label="Backup"
+					>
+						<span class="nav-icon" aria-hidden="true">&#128190;</span>
+						<span class="nav-label">Backup</span>
+					</button>
+					<button
+						class="nav-btn"
+						type="button"
+						data-nav="more"
 						aria-label="More"
 					>
 						<span class="nav-icon" aria-hidden="true">&#9671;</span>
 						<span class="nav-label">More</span>
 					</button>
-					<button
-						class="nav-btn"
-						type="button"
-						data-nav="guide"
-						aria-label="Help"
-					>
-						<span class="nav-icon" aria-hidden="true">&#10067;</span>
-						<span class="nav-label">Help</span>
-					</button>
-					<button
-						class="nav-btn"
-						type="button"
-						data-nav="menu"
-						aria-label="Settings"
-					>
-						<span class="nav-icon" aria-hidden="true">&#9881;</span>
-						<span class="nav-label">Settings</span>
-					</button>
 				</nav>
-				<button
-					id="appsFab"
-					class="apps-fab"
-					type="button"
-					title="Add more apps or websites"
-					aria-label="Add more apps or websites"
-					hidden
-				>
-					<span class="apps-fab-icon" aria-hidden="true">&#10133;</span>
-					<span>Add more apps</span>
-				</button>
 			</div>
 		</div>
 
@@ -906,8 +873,7 @@
 					class="apps-msg"
 				>
 					Use the arrows to reorder. Pin puts a button in
-					the quick bar at the top; Hide removes it from the
-					tabs.
+					Pinned on Home; Hide removes it everywhere.
 				</p>
 				<div
 					id="layoutList"
@@ -1049,42 +1015,6 @@
 				<div class="sheet-actions">
 					<button
 						id="outputPickerClose"
-						class="btn primary"
-						type="button"
-					>
-						Done
-					</button>
-				</div>
-			</div>
-		</div>
-
-		<div
-			id="pagesModal"
-			class="modal"
-			hidden
-		>
-			<div
-				class="sheet"
-				role="dialog"
-				aria-modal="true"
-				aria-labelledby="pagesTitle"
-			>
-				<h2 id="pagesTitle">More</h2>
-				<p class="apps-msg">
-					Scenes and Backup stay up front. Everything else is one tap away.
-				</p>
-				<div
-					id="pagesQuick"
-					class="page-picks"
-				></div>
-				<h3>All panels</h3>
-				<div
-					id="pagesMore"
-					class="menu-list"
-				></div>
-				<div class="sheet-actions">
-					<button
-						id="pagesClose"
 						class="btn primary"
 						type="button"
 					>
