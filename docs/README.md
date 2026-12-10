@@ -28,6 +28,7 @@ Use these if you run from source, use the manual scripts, or contribute/build re
 |---|---|
 | ⌨️ Script commands (launch, update, build) | [Commands](commands.md) |
 | 📁 Repo and bundle layout | [Project files](project-files.md) |
+| 🧭 Every folder and file explained | [Navigation](../NAVIGATION.md) |
 | 🌐 HTTP API | [HTTP API](http-api.md) |
 | 🔐 Auth and runtime state (deep dive) | [Security](security.md) |
 | 🧰 Troubleshooting | [Debugging](debugging.md) |

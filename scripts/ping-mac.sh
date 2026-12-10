@@ -1,5 +1,5 @@
 #!/bin/zsh
-# Created by @Blazey485 — MacSide · MacSide
+# Created by @Blazey485 — MacSide · https://github.com/Blazey485/MacSide
 # SPDX-License-Identifier: MIT
 # Play a loud sound and show a notification so you can find the Mac, emulating
 # Apple's Find My. Sets the output volume to 100% for the ping, then restores

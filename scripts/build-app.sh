@@ -13,6 +13,9 @@ OUT="$APP/Contents/MacOS/MacSide"
 RESOURCES="$APP/Contents/Resources/MacSide"
 ICON="$APP/Contents/Resources/MacSide.icns"
 PLIST="$APP/Contents/Info.plist"
+# Single source of truth for the release version: package.json. Falls back to
+# the last hardcoded value if package.json is missing or unparsable.
+VERSION="$(/usr/bin/python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["version"])' "$APP_DIR/package.json" 2>/dev/null || echo 3.1.0)"
 
 [ -f "$SRC" ] || { echo "Missing $SRC" >&2; exit 1; }
 [ -f "$LOGO" ] || { echo "Missing $LOGO" >&2; exit 1; }
@@ -64,8 +67,8 @@ resample_icon 1024 icon_512x512@2x
 # menu bar popover.
 /usr/bin/plutil -replace LSUIElement -bool YES "$PLIST"
 /usr/bin/plutil -replace CFBundleIdentifier -string local.macside.app "$PLIST"
-/usr/bin/plutil -replace CFBundleShortVersionString -string 3.1.0 "$PLIST"
-/usr/bin/plutil -replace CFBundleVersion -string 3.1.0 "$PLIST"
+/usr/bin/plutil -replace CFBundleShortVersionString -string "$VERSION" "$PLIST"
+/usr/bin/plutil -replace CFBundleVersion -string "$VERSION" "$PLIST"
 /usr/bin/plutil -replace LSMinimumSystemVersion -string 11.0 "$PLIST"
 /usr/bin/plutil -replace NSHighResolutionCapable -bool YES "$PLIST"
 /usr/bin/plutil -replace CFBundleIconFile -string MacSide.icns "$PLIST"
@@ -79,7 +82,7 @@ resample_icon 1024 icon_512x512@2x
 /usr/bin/ditto "$APP_DIR/core" "$RESOURCES/core"
 /usr/bin/ditto "$APP_DIR/scripts" "$RESOURCES/scripts"
 /usr/bin/ditto "$APP_DIR/docs" "$RESOURCES/docs"
-for name in README.md TLDR.md INSTALL.md Brewfile LICENSE install-helpers.command start.command update.command; do
+for name in README.md TLDR.md INSTALL.md NAVIGATION.md Brewfile LICENSE install-helpers.command start.command update.command; do
     [ -e "$APP_DIR/$name" ] && /bin/cp -p "$APP_DIR/$name" "$RESOURCES/$name"
 done
 /bin/chmod +x "$RESOURCES/Brewfile" "$RESOURCES"/*.command "$RESOURCES"/scripts/*.sh 2>/dev/null || true

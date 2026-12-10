@@ -60,7 +60,7 @@ STAGE="$TMP/MacSide"
 for name in server.py panel.html panel.css panel.js Logo.png logo-192.png manifest.webmanifest sw.js LICENSE; do
     /bin/cp "$APP_DIR/core/$name" "$STAGE/core/$name"
 done
-for name in README.md TLDR.md INSTALL.md Brewfile install-helpers.command; do
+for name in README.md TLDR.md INSTALL.md NAVIGATION.md Brewfile install-helpers.command; do
     /bin/cp -p "$APP_DIR/$name" "$STAGE/$name"
 done
 /bin/cp "$APP_DIR/start.command" "$APP_DIR/update.command" "$STAGE/"

@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# Created by @Blazey485 — MacSide · https://github.com/Blazey485/MacSide
+# SPDX-License-Identifier: MIT
 """Regression test for the encrypted-auth path (server.decrypt_secret).
 
 The browser encrypts the bearer token with RSA-OAEP-SHA256 before every

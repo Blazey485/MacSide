@@ -20,6 +20,7 @@ MacSide/
 ├── README.md                             # short guide index, shown on GitHub
 ├── TLDR.md                               # short quickstart
 ├── INSTALL.md                            # pretty install guide
+├── NAVIGATION.md                         # map of every folder and file, and what it does
 ├── docs/                                 # detailed topic guides
 └── core/                                 # runtime files, in one folder
     ├── server.py                         # server + ACTIONS + auth

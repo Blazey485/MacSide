@@ -1,4 +1,6 @@
 #!/bin/zsh
+# Created by @Blazey485 — MacSide · https://github.com/Blazey485/MacSide
+# SPDX-License-Identifier: MIT
 # Open a URL (or bare host) in the default browser.
 # Tries https first for bare hosts, then falls back to http.
 set -u
