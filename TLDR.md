@@ -51,9 +51,9 @@ For scriptable installs, [MacSide.zip](https://github.com/Blazey485/MacSide/rele
 ## 2. 🧰 Optional helpers
 
 <details>
-<summary>Open when you want Bluetooth / audio-output / terminal QR helpers</summary>
+<summary>Open when you want Privacy-mode Bluetooth / audio-output / terminal QR helpers</summary>
 
-Optional helpers add Bluetooth switching, audio-output switching, and terminal
+Optional helpers add Privacy mode's Bluetooth-off, audio-output switching, and terminal
 QR codes. In `MacSide.app`, open the **Helpers** tab to **Install addons** or
 **Uninstall addons**. You can also run:
 
@@ -190,7 +190,7 @@ the same tab.
   Unlock on a secure, trusted Wi-Fi network.**
 - **Previous / Next space** and **Mission Control** are in the Spaces group, and
   can be pinned to Home from their **i** badges.
-- **Lock / Wi-Fi / Bluetooth / Sleep** are pinned on Home by default.
+- **Lock / Wi-Fi / Sleep** are pinned on Home by default.
 
 ### Admin & security
 

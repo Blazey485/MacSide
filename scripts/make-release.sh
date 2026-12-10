@@ -72,7 +72,6 @@ done
 # Build-time scripts are not needed by people who download the release.
 /bin/rm -f "$STAGE/scripts/make-release.sh" \
     "$STAGE/scripts/build-app.sh" \
-    "$STAGE/scripts/build-launcher.sh" \
     "$STAGE/scripts/sign-and-notarize.sh"
 /usr/bin/find "$STAGE" -name '__pycache__' -type d -exec /bin/rm -rf {} + 2>/dev/null || true
 /usr/bin/find "$STAGE" -name '.DS_Store' -type f -exec /bin/rm -f {} + 2>/dev/null || true

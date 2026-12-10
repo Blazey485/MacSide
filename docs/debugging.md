@@ -106,7 +106,7 @@ Too many failed attempts. Wait about a minute, then try again (pairing and auth 
 ## Buttons do nothing / missing behavior
 
 - **Unlock / Sleep / Restart / Shut down / spaces / media keys** often need **Accessibility** and/or **Automation** permissions (and sometimes target-app permissions like Finder). Use the app’s **Permissions** tab.
-- **Wi‑Fi / Bluetooth toggle** helpers may need `blueutil` (Helpers tab / `Brewfile`).
+- **Wi‑Fi toggle** and **Privacy mode's Bluetooth-off** may need `blueutil` (Helpers tab / `Brewfile`).
 - **Audio output switching** needs `switchaudio-osx`.
 - **Current Wi‑Fi name** needs **Location Services** enabled for the app context where required.
 

@@ -96,7 +96,7 @@ In the **Server** tab, the QR code is shown and **Reveal** reveals the master to
 <details>
 <summary>Optional helpers and Python</summary>
 
-Bluetooth switching, audio-output switching, and terminal QR codes need optional Homebrew helpers. The app creates its own QR, so helpers are **not** required to pair a phone.
+Privacy mode's Bluetooth-off, audio-output switching, and terminal QR codes need optional Homebrew helpers. The app creates its own QR, so helpers are **not** required to pair a phone.
 
 ```bash
 ./Brewfile

@@ -110,7 +110,7 @@ These live in `scripts/`:
 `app-server.sh`, `app-swap.sh`, `app-update.sh`, `audio-output.sh`,
 `force-note.sh`, `lan-ip.sh`, `media-control.sh`, `notify-mac.sh`,
 `open-terminal.sh`, `ping-mac.sh`, `privacy-mode.sh`, `screenshot.sh`,
-`set-clipboard.sh`, `space.sh`, `toggle-bluetooth.sh`, `toggle-wifi.sh`,
+`set-clipboard.sh`, `space.sh`, `toggle-wifi.sh`,
 `unlock.sh`, `launch.sh`, `update.sh`, and `request-permissions.sh`.
 
 The phone can never pass an arbitrary script path.

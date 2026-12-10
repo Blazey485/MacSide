@@ -913,7 +913,6 @@ ACTION_NOTES = {
     "space_next": "Moves right one Space (Control+Right). Needs Accessibility permission and the default Mission Control shortcut enabled in System Settings → Keyboard → Keyboard Shortcuts → Mission Control.",
     "mission_control": "Opens Mission Control so you can pick any Space or window. No Accessibility permission needed.",
     "wifi_toggle": "Turns Wi-Fi on or off. If Wi-Fi is the only network path, it restores itself after about 45 seconds.",
-    "bluetooth_toggle": "Turns Bluetooth on or off using blueutil. Bluetooth permission may be needed.",
     "appearance_toggle": "Switches between Dark Mode and Light Mode.",
     "brightness_up": "Sends the macOS brightness-up key. Needs Accessibility permission.",
     "brightness_down": "Sends the macOS brightness-down key. Needs Accessibility permission.",

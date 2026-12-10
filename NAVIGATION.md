@@ -106,7 +106,6 @@ Everything the server needs at runtime lives here, in one folder. This folder is
 | [`core/logo-192.png`](core/logo-192.png) | 🔹 The 192px icon actually served to the phone panel and PWA manifest. |
 | [`core/LICENSE`](core/LICENSE) | ⚖️ MIT license text. Kept inside `core/` so every runtime copy carries it. |
 | [`core/app/MacSideApp.m`](core/app/MacSideApp.m) | 🖥️ Source of the native menu-bar control-center app: window, QR pairing, device approval, theme picker, updates, and popover. Compiled by `scripts/build-app.sh` — build-time only, never served. |
-| [`core/launcher/MacSideLauncher.m`](core/launcher/MacSideLauncher.m) | 🚀 Legacy launcher source, kept for reference. Compiled by `scripts/build-launcher.sh` — build-time only. |
 
 > 💡 **Naming note:** `Logo.png` (capital L, the big brand/source image) and `logo-192.png` (the small served icon) look alike on purpose — one is the artwork, the other is the resized copy the phone gets.
 
@@ -140,7 +139,6 @@ Thirty-odd small scripts in two flavours: **runtime helpers** the server and app
 | [`scripts/media-control.sh`](scripts/media-control.sh) | 🎵 Sends one fixed media command (play/pause, next/prev track) to whichever music app is running. Commands come from the server whitelist, never the phone. |
 | [`scripts/audio-output.sh`](scripts/audio-output.sh) | 🔊 Reads, lists, or switches the audio output device without opening System Settings. |
 | [`scripts/toggle-wifi.sh`](scripts/toggle-wifi.sh) | 📶 Toggles Wi-Fi power. Can disconnect the phone panel if Wi-Fi is the only link — you have been warned. |
-| [`scripts/toggle-bluetooth.sh`](scripts/toggle-bluetooth.sh) | 🦷 Toggles Bluetooth power using `blueutil` (from the Brewfile helpers). |
 | [`scripts/wifi-ssid.sh`](scripts/wifi-ssid.sh) | 📡 Prints the connected Wi-Fi network name, or nothing when Wi-Fi is off. The app uses it to recognise marked "safe" networks for auto-start. |
 | [`scripts/lan-ip.sh`](scripts/lan-ip.sh) | 🌐 Prints the first LAN IPv4 address, preferring the usual Wi-Fi interfaces. This is the address in the pairing QR code. |
 | [`scripts/screenshot.sh`](scripts/screenshot.sh) | 📸 Captures to a private staging file. The panel then offers copy, save, share, or delete — nothing lands on the Desktop unasked. |
@@ -166,7 +164,6 @@ Thirty-odd small scripts in two flavours: **runtime helpers** the server and app
 | File | What it does |
 |---|---|
 | [`scripts/build-app.sh`](scripts/build-app.sh) | 🏗️ Builds the universal `MacSide.app` from `core/app/MacSideApp.m` and bundles `core/`, `scripts/`, `docs/`, and the root guides into `Contents/Resources/MacSide`. Reads the version from `package.json`. |
-| [`scripts/build-launcher.sh`](scripts/build-launcher.sh) | 🚀 Compiles the legacy launcher binary from `core/launcher/`. |
 | [`scripts/make-icon.py`](scripts/make-icon.py) | 🖼️ Pads `core/Logo.png` to a transparent square PNG so `build-app.sh` can generate the macOS icon set without stretching it. |
 | [`scripts/make-release.sh`](scripts/make-release.sh) | 📦 Builds `MacSide.zip` with only the files needed to run MacSide, plus `SHA256SUMS`. Refuses to package an unsigned app by default (publishing gate). |
 | [`scripts/make-dmg.sh`](scripts/make-dmg.sh) | 💿 Builds the drag-to-Applications disk image containing `MacSide.app`. Packaging only — the app bundle is already self-contained. |

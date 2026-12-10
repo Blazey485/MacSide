@@ -141,13 +141,11 @@
 	var DEFAULT_PINNED = [
 		"lock",
 		"wifi_toggle",
-		"bluetooth_toggle",
 		"sleep"
 	];
 	var QUICK_LABELS = {
 		lock: "Lock",
 		wifi_toggle: "Wi-Fi",
-		bluetooth_toggle: "Bluetooth",
 		sleep: "Sleep",
 		volume_mute: "Mute",
 		play_pause: "Play",
