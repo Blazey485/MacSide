@@ -14,6 +14,7 @@
 	var SHOW_ALL_KEY = "macside.showAll";
 	var VIEW_KEY = "macside.view";
 	var COLLAPSED_KEY = "macside.collapsedGroups";
+	var DENSITY_KEY = "macside.density";
 	var DEFAULT_VIEW = {
 		minimal: false,
 		quick: true,
@@ -213,6 +214,7 @@
 		},
 		collapsedGroups: [],
 		pendingGroupScroll: "",
+		density: "comfortable",
 		shotUrl: "",
 		statusBusy: false,
 		busy: false,
@@ -348,6 +350,27 @@
 		renderThemeList();
 		closeThemePicker();
 		setStatus("ok", "Theme: " + (THEME_LABELS[name] || name));
+	}
+
+	function applyDensity() {
+		if (state.density === "compact") {
+			document.documentElement.setAttribute(
+				"data-density",
+				"compact"
+			);
+		} else {
+			document.documentElement.removeAttribute("data-density");
+		}
+	}
+
+	function toggleDensity() {
+		state.density =
+			state.density === "compact" ? "comfortable" : "compact";
+		try {
+			localStorage.setItem(DENSITY_KEY, state.density);
+		} catch (err) {}
+		applyDensity();
+		renderView();
 	}
 
 	function isMenuAction(name) {
@@ -745,6 +768,7 @@
 		setToggle(els.viewMinimal, state.view.minimal);
 		setToggle(els.viewQuick, state.view.quick);
 		setToggle(els.viewStatus, state.view.status);
+		setToggle(els.viewDensity, state.density === "compact");
 		els.viewAll.disabled = state.view.hiddenGroups.length === 0;
 	}
 
@@ -988,6 +1012,7 @@
 					"No battery"
 				);
 			}
+			updateTileStates();
 			if (state.group === "@home") {
 				pollNowPlaying();
 			}
@@ -1068,6 +1093,7 @@
 		viewMinimal: $("#viewMinimal"),
 		viewQuick: $("#viewQuick"),
 		viewStatus: $("#viewStatus"),
+		viewDensity: $("#viewDensity"),
 		viewAll: $("#viewAll"),
 		viewClose: $("#viewClose"),
 		playerModal: $("#playerModal"),
@@ -1170,6 +1196,11 @@
 			localStorage.getItem(SHOW_ALL_KEY) === "1";
 	} catch (err) {}
 	try {
+		if (localStorage.getItem(DENSITY_KEY) === "compact") {
+			state.density = "compact";
+		}
+	} catch (err) {}
+	try {
 		var savedCollapsed = JSON.parse(
 			localStorage.getItem(COLLAPSED_KEY) || "[]"
 		);
@@ -1184,6 +1215,7 @@
 	// Do not save the Mac-side default here: only an explicit phone choice
 	// should create a saved theme, so later default changes still apply.
 	applyTheme(currentTheme(), false);
+	applyDensity();
 
 	function saveToken(value) {
 		state.token = value;
@@ -2846,6 +2878,66 @@
 		return head;
 	}
 
+	// Live subtitle for tiles that mirror Mac state. Data comes from the
+	// existing /status and /now-playing polls; unknown state stays empty.
+	// (There is no Wi-Fi SSID in /status, so the Wi-Fi tile has no subtitle.)
+	function tileStateText(action) {
+		var status = state.status || {};
+		switch (action.name) {
+			case "volume_set":
+			case "volume_mute":
+				if (typeof status.volume === "number") {
+					return status.muted
+						? "Muted · " + status.volume + "%"
+						: "Volume " + status.volume + "%";
+				}
+				return "";
+			case "battery_status":
+				if (typeof status.battery === "number") {
+					return (
+						"Battery " +
+						status.battery +
+						"%" +
+						(status.charging ? " · Charging" : "")
+					);
+				}
+				return "";
+			case "play_pause":
+			case "next_track":
+			case "previous_track": {
+				var now = state.nowPlaying;
+				if (!now) {
+					return "";
+				}
+				if (!now.playing) {
+					return "Nothing playing";
+				}
+				return [now.title, now.artist]
+					.filter(Boolean)
+					.join(" · ");
+			}
+			case "audio_output_current":
+			case "audio_output_next":
+			case "audio_output_list":
+			case "audio_output_select":
+				return state.currentOutput || "";
+			default:
+				return "";
+		}
+	}
+
+	function updateTileStates() {
+		var nodes = els.grid.querySelectorAll("[data-state-for]");
+		for (var i = 0; i < nodes.length; i++) {
+			var action = findAction(
+				nodes[i].getAttribute("data-state-for")
+			);
+			nodes[i].textContent = action
+				? tileStateText(action)
+				: "";
+		}
+	}
+
 	function buildActionTile(action, useQuickLabel, showGroupTag) {
 		var button = document.createElement("button");
 		button.type = "button";
@@ -2871,6 +2963,11 @@
 
 		button.appendChild(icon);
 		button.appendChild(label);
+		var stateSpan = document.createElement("span");
+		stateSpan.className = "action-state";
+		stateSpan.setAttribute("data-state-for", action.name);
+		stateSpan.textContent = tileStateText(action);
+		button.appendChild(stateSpan);
 		if (action.note) {
 			var note = document.createElement("span");
 			note.className = "action-note";
@@ -3076,13 +3173,21 @@
 		els.filterCount.hidden = false;
 		els.filterClear.hidden = false;
 		if (!actions.length) {
-			els.grid.appendChild(
+			var emptyWrap = makeNode("div", "empty-results");
+			emptyWrap.appendChild(
 				makeNode(
 					"p",
 					"empty",
 					'No buttons match "' + state.filter.trim() + '".'
 				)
 			);
+			emptyWrap.appendChild(
+				pageButton("Clear search", "ghost", function () {
+					setFilter("");
+					els.filterInput.focus();
+				})
+			);
+			els.grid.appendChild(emptyWrap);
 			return;
 		}
 		actions.forEach(function (action) {
@@ -3867,6 +3972,7 @@
 					old
 				);
 			}
+			updateTileStates();
 		} catch (err) {
 			// The status strip already shows connection problems; stay quiet here.
 		} finally {
@@ -5256,6 +5362,8 @@
 		renderNav();
 	}
 
+	var statusTimer = null;
+
 	function setStatus(kind, text) {
 		els.statusText.textContent = text;
 		els.statusText.className = "status-text " + kind;
@@ -5266,6 +5374,31 @@
 				hour: "2-digit",
 				minute: "2-digit"
 			});
+		if (statusTimer) {
+			clearTimeout(statusTimer);
+			statusTimer = null;
+		}
+		// Success messages settle back to the neutral line after a few
+		// seconds; errors stay put until the next result replaces them.
+		if (kind === "ok") {
+			statusTimer = setTimeout(function () {
+				statusTimer = null;
+				if (els.statusText.textContent === text) {
+					els.statusText.textContent = "Ready";
+					els.statusText.className = "status-text";
+				}
+			}, 5000);
+		}
+	}
+
+	function flashTileDone(button) {
+		if (!button || !button.classList) {
+			return;
+		}
+		button.classList.add("done");
+		setTimeout(function () {
+			button.classList.remove("done");
+		}, 1600);
 	}
 
 	var dialogResolve = null;
@@ -6028,6 +6161,7 @@
 				}
 			);
 			if (data.ok) {
+				flashTileDone(button);
 				setStatus(
 					"ok",
 					action.label + " - " + (data.message || "Done")
@@ -6316,6 +6450,7 @@
 	els.viewStatus.addEventListener("click", function () {
 		setViewFlag("status", !state.view.status);
 	});
+	els.viewDensity.addEventListener("click", toggleDensity);
 	els.viewAll.addEventListener("click", showAllGroups);
 	els.viewClose.addEventListener("click", closeView);
 	els.viewModal.addEventListener("click", function (event) {
