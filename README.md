@@ -10,7 +10,7 @@
   <a href="https://github.com/Blazey485/MacSide/releases/latest/download/MacSide.dmg"><img src="https://img.shields.io/badge/Download-MacSide.dmg-2ea44f?style=for-the-badge&amp;logo=apple" alt="Download MacSide.dmg" /></a>
   <a href="https://github.com/Blazey485/MacSide/releases/latest"><img src="https://img.shields.io/badge/Release-latest-blue?style=for-the-badge&amp;logo=github" alt="Latest release" /></a>
   <a href="#quick-start"><img src="https://img.shields.io/badge/Start-here-7c3aed?style=for-the-badge&amp;logo=rocket" alt="Quick start" /></a>
-  <a href="TLDR.md"><img src="https://img.shields.io/badge/TL%3BDR-0ea5e9?style=for-the-badge&amp;logo=rocket" alt="TL;DR" /></a>
+  <a href="docs/TLDR.md"><img src="https://img.shields.io/badge/TL%3BDR-0ea5e9?style=for-the-badge&amp;logo=rocket" alt="TL;DR" /></a>
 </p>
 
 <p>
@@ -21,6 +21,9 @@
 </p>
 
 </div>
+
+> [!IMPORTANT]
+> **⏱️ TL;DR — start here:** [TL;DR](docs/TLDR.md) has the whole MacSide setup on one page. Prefer step-by-step? Follow the [install guide](docs/INSTALL.md).
 
 A local, whitelist-only control panel for **macOS**, driven from a phone browser.
 
@@ -68,11 +71,6 @@ internet. macOS only; Windows is unsupported.
   </tr>
 </table>
 
-> [!NOTE]
-> **See how to install:** open the [install guide](INSTALL.md) for step-by-step setup.
->
-> **Short version:** [TL;DR](TLDR.md) — the whole setup on one page.
-
 ## What you can do
 
 MacSide ships **42 built-in actions** + **3 built-in scenes** + a full native Mac control
@@ -101,8 +99,8 @@ Guides are split for **App users** (MacSide.app/DMG) and **Developers/ZIP/termin
 |---|---|---|
 | 📚 | **[Docs index](docs/README.md)** | All guides, split by audience. |
 | 🧭 | **[Navigation](NAVIGATION.md)** | Every folder and file in the repo, explained. |
-| ⚡ | **[TL;DR](TLDR.md)** | The whole setup on one page. Start here if you're in a hurry. |
-| 📥 | **[Install guide](INSTALL.md)** | Download badges, step-by-step install, and stop/fix notes. |
+| ⚡ | **[TL;DR](docs/TLDR.md)** | The whole setup on one page. Start here if you're in a hurry. |
+| 📥 | **[Install guide](docs/INSTALL.md)** | Download badges, step-by-step install, and stop/fix notes. |
 | 🚀 | **[Quick start](docs/quick-start.md)** | Install, start the server, pair your phone (App users). |
 | 🎛️ | **[Using the panel](docs/panel.md)** | Buttons, groups, themes, view options. |
 | 🧩 | **[Add your own buttons](docs/customization.md)** | Apps, custom scripts, Run in Terminal. |

@@ -2,13 +2,13 @@
 
 <div align="center">
 
-<img src="macos/Logo.png" alt="MacSide logo" width="170" />
+<img src="../macos/Logo.png" alt="MacSide logo" width="170" />
 
 <p>
   <a href="https://github.com/Blazey485/MacSide/releases/latest/download/MacSide.dmg"><img src="https://img.shields.io/badge/Download-MacSide.dmg-2ea44f?style=for-the-badge&amp;logo=apple" alt="Download MacSide.dmg" /></a>
-  <a href="README.md"><img src="https://img.shields.io/badge/Full-guide-7c3aed?style=for-the-badge&amp;logo=book" alt="Full README" /></a>
+  <a href="../README.md"><img src="https://img.shields.io/badge/Full-guide-7c3aed?style=for-the-badge&amp;logo=book" alt="Full README" /></a>
   <a href="TLDR.md"><img src="https://img.shields.io/badge/TL%3BDR-0ea5e9?style=for-the-badge&amp;logo=rocket" alt="TLDR" /></a>
-  <a href="docs/README.md"><img src="https://img.shields.io/badge/Docs-index-6b7280?style=for-the-badge&amp;logo=books" alt="Docs index" /></a>
+  <a href="README.md"><img src="https://img.shields.io/badge/Docs-index-6b7280?style=for-the-badge&amp;logo=books" alt="Docs index" /></a>
 </p>
 
 </div>
@@ -168,13 +168,13 @@ touch "$HOME/Library/Application Support/MacSide/state/allow_terminal"
 touch .state/allow_terminal
 ```
 
-Those need a MacSide restart. See [README.md](README.md#run-in-terminal).
+Those need a MacSide restart. See [README.md](../README.md#run-in-terminal).
 
 </details>
 
 ## More help
 
-Open the **Help** button in the phone panel, or read [README.md](README.md), [TLDR.md](TLDR.md), and the [docs index](docs/README.md). For common problems, see **[Debugging](docs/debugging.md)**. To show only pinned buttons and Mac status, use **Settings → Customize view → Only pinned + status** on the phone.
+Open the **Help** button in the phone panel, or read [README.md](../README.md), [TLDR.md](TLDR.md), and the [docs index](README.md). For common problems, see **[Debugging](debugging.md)**. To show only pinned buttons and Mac status, use **Settings → Customize view → Only pinned + status** on the phone.
 
 ---
 

@@ -2,13 +2,13 @@
 
 <div align="center">
 
-<img src="macos/Logo.png" alt="MacSide logo" width="130" />
+<img src="../macos/Logo.png" alt="MacSide logo" width="130" />
 
 <p>
   <a href="https://github.com/Blazey485/MacSide/releases/latest/download/MacSide.dmg"><img src="https://img.shields.io/badge/Download-MacSide.dmg-2ea44f?style=for-the-badge&amp;logo=apple" alt="Download MacSide.dmg" /></a>
-  <a href="README.md"><img src="https://img.shields.io/badge/Full-docs-7c3aed?style=for-the-badge&amp;logo=book" alt="Full README" /></a>
+  <a href="../README.md"><img src="https://img.shields.io/badge/Full-docs-7c3aed?style=for-the-badge&amp;logo=book" alt="Full README" /></a>
   <a href="INSTALL.md"><img src="https://img.shields.io/badge/Install-guide-0ea5e9?style=for-the-badge&amp;logo=download" alt="Install guide" /></a>
-  <a href="docs/README.md"><img src="https://img.shields.io/badge/Docs-index-6b7280?style=for-the-badge&amp;logo=books" alt="Docs index" /></a>
+  <a href="README.md"><img src="https://img.shields.io/badge/Docs-index-6b7280?style=for-the-badge&amp;logo=books" alt="Docs index" /></a>
 </p>
 
 </div>
@@ -104,7 +104,7 @@ The full window has seven tabs:
 the app bundle. On first launch the app imports only a legacy `.state/` from
 inside its own bundled runtime (`MacSide.app/Contents/Resources/MacSide/.state`);
 it never takes tokens from parent folders. See the security notes in
-[README.md](README.md#security).
+[README.md](../README.md#security).
 
 **Manual terminal path:** `cd /path/to/MacSide && zsh scripts/launch.sh` or
 `python3 macos/server.py`. Use `--port 47830` if 47829 is busy, then use the new
@@ -238,7 +238,7 @@ the same tab.
   `MACSIDE_ALLOW_TERMINAL=1`, or an empty `allow_terminal` file in the app state
   folder (or `.state/` for terminal use), then restart MacSide. Typed commands
   and saved-script runs are both a remote shell, so the whole panel is
-  admin-only; see [README.md](README.md#run-in-terminal).
+  admin-only; see [README.md](../README.md#run-in-terminal).
 
 ### Files, themes & status
 
@@ -287,7 +287,7 @@ the same tab.
 - Press **Stop** in the menu bar popover, or use **Ctrl+C** if you launched manually.
 - If the phone says **Offline**, the app server stopped, the Mac slept, or the network changed. Press **Start** again and reload the page.
 - If startup reports an RSA key error, MacSide could not generate its ephemeral key and refuses to run rather than fall back to cleartext.
-- For step-by-step fixes, see [Debugging](docs/debugging.md). More detail: [README.md](README.md) or the [docs index](docs/README.md).
+- For step-by-step fixes, see [Debugging](debugging.md). More detail: [README.md](../README.md) or the [docs index](README.md).
 
 ---
 

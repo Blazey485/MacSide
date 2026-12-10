@@ -6,13 +6,13 @@
 
 <p>
   <a href="README.md"><img src="https://img.shields.io/badge/Back_to-README-blue?style=flat-square" alt="Back to README" /></a>
-  <a href="TLDR.md"><img src="https://img.shields.io/badge/TL%3BDR-0ea5e9?style=flat-square" alt="TL;DR" /></a>
-  <a href="INSTALL.md"><img src="https://img.shields.io/badge/Install-guide-2ea44f?style=flat-square" alt="Install guide" /></a>
+  <a href="docs/TLDR.md"><img src="https://img.shields.io/badge/TL%3BDR-0ea5e9?style=flat-square" alt="TL;DR" /></a>
+  <a href="docs/INSTALL.md"><img src="https://img.shields.io/badge/Install-guide-2ea44f?style=flat-square" alt="Install guide" /></a>
   <img src="https://img.shields.io/badge/runtime-stdlib%20only-green?style=flat-square" alt="stdlib only" />
   <img src="https://img.shields.io/badge/network-Trusted%20LAN-orange?style=flat-square" alt="Trusted LAN" />
 </p>
 
-<sub>New here? Start with <b><a href="TLDR.md">TL;DR</a></b> to run MacSide, or <b><a href="docs/quick-start.md">Quick start</a></b> for the guided version.<br />
+<sub>New here? Start with <b><a href="docs/TLDR.md">TL;DR</a></b> to run MacSide, or <b><a href="docs/quick-start.md">Quick start</a></b> for the guided version.<br />
 Working on the code? This page is the map — <a href="#macos">macos/</a> runs on the Mac, <a href="#phone">phone/</a> runs in the browser, <a href="#scripts">scripts/</a> does the actions and builds, <a href="#docs">docs/</a> explains everything.</sub>
 
 </div>
@@ -74,8 +74,6 @@ Working on the code? This page is the map — <a href="#macos">macos/</a> runs o
 |---|---|
 | [`README.md`](README.md) | 🪟 The GitHub landing page: what MacSide is, feature table, and the index of all guides. |
 | [`NAVIGATION.md`](NAVIGATION.md) | 🧭 **This page.** A map of every folder and file in the repo. |
-| [`TLDR.md`](TLDR.md) | ⚡ The whole setup on one page. Start here if you are in a hurry. |
-| [`INSTALL.md`](INSTALL.md) | 📥 Step-by-step install guide, including download badges and stop/fix notes. |
 | [`start.command`](start.command) | 🚀 Double-click starter (Finder). Prefers the Rex launcher app, falls back to Terminal, then runs `scripts/launch.sh`. |
 | [`update.command`](update.command) | 🔄 Double-click updater. Fetches the newest MacSide version from GitHub via `scripts/update.sh`. |
 | [`install-helpers.command`](install-helpers.command) | 🧰 Finder double-click wrapper that runs `scripts/install-helpers.sh` to install the optional Homebrew helpers. |
@@ -190,6 +188,8 @@ Thirty-odd small scripts in two flavours: **runtime helpers** the server and app
 | File | Audience | What it covers |
 |---|---|---|
 | [`docs/README.md`](docs/README.md) | Everyone | 📚 The docs index: every guide split into **app users** and **developers / ZIP / terminal** readers, with a suggested reading order. |
+| [`docs/TLDR.md`](docs/TLDR.md) | Everyone | ⚡ The whole setup on one page. Start here if you are in a hurry. (Linked prominently from the README.) |
+| [`docs/INSTALL.md`](docs/INSTALL.md) | App users | 📥 Step-by-step install guide, including download badges and stop/fix notes. |
 | [`docs/quick-start.md`](docs/quick-start.md) | App users | 🚀 Install, start the server, and pair your phone. |
 | [`docs/panel.md`](docs/panel.md) | App users | 🎛️ Buttons, groups, themes, and view options in the phone panel. |
 | [`docs/customization.md`](docs/customization.md) | App users | 🧩 Add your own buttons: apps, custom scripts, scenes, clips, and Run in Terminal. |
@@ -271,8 +271,8 @@ These exist on disk while you run or build MacSide, but are deliberately **never
 ### 🧭 Lost? Pick a door:
 
 <a href="README.md"><img src="https://img.shields.io/badge/README-2962ff?style=for-the-badge" alt="README" /></a>
-<a href="TLDR.md"><img src="https://img.shields.io/badge/TL%3BDR-0ea5e9?style=for-the-badge" alt="TL;DR" /></a>
-<a href="INSTALL.md"><img src="https://img.shields.io/badge/Install-2ea44f?style=for-the-badge" alt="Install guide" /></a>
+<a href="docs/TLDR.md"><img src="https://img.shields.io/badge/TL%3BDR-0ea5e9?style=for-the-badge" alt="TL;DR" /></a>
+<a href="docs/INSTALL.md"><img src="https://img.shields.io/badge/Install-2ea44f?style=for-the-badge" alt="Install guide" /></a>
 <a href="docs/README.md"><img src="https://img.shields.io/badge/All_guides-7c3aed?style=for-the-badge" alt="All guides" /></a>
 
 <sub>MacSide · MIT · No cloud, no tracking, no phone app · Runs only on your trusted LAN.</sub>

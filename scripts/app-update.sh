@@ -204,7 +204,7 @@ restore_runtime() {
             /usr/bin/ditto "$BACKUP/$name" "$RUNTIME_DIR/$name" >/dev/null 2>&1 || true
         fi
     done
-    for name in README.md TLDR.md INSTALL.md Brewfile LICENSE install-helpers.command start.command update.command; do
+    for name in README.md Brewfile LICENSE install-helpers.command start.command update.command; do
         if [ -e "$BACKUP/$name" ]; then
             /bin/cp -p "$BACKUP/$name" "$RUNTIME_DIR/$name" >/dev/null 2>&1 || true
         fi
@@ -235,7 +235,7 @@ fi
     || fail_install "Could not install the updated helper scripts."
 /usr/bin/ditto "$SRC/docs" "$RUNTIME_DIR/docs" >/dev/null 2>&1 \
     || fail_install "Could not install the updated docs."
-for name in README.md TLDR.md INSTALL.md Brewfile LICENSE install-helpers.command start.command update.command; do
+for name in README.md Brewfile LICENSE install-helpers.command start.command update.command; do
     if [ -e "$SRC/$name" ]; then
         if [ -L "$RUNTIME_DIR/$name" ]; then fail_install "Refusing to write through a symlink."; fi
         /bin/cp -p "$SRC/$name" "$RUNTIME_DIR/$name" >/dev/null 2>&1 \

@@ -64,7 +64,7 @@ done
 for name in server.py Logo.png; do
     /bin/cp "$APP_DIR/macos/$name" "$STAGE/macos/$name"
 done
-for name in README.md TLDR.md INSTALL.md NAVIGATION.md LICENSE Brewfile install-helpers.command; do
+for name in README.md NAVIGATION.md LICENSE Brewfile install-helpers.command; do
     /bin/cp -p "$APP_DIR/$name" "$STAGE/$name"
 done
 /bin/cp "$APP_DIR/start.command" "$APP_DIR/update.command" "$STAGE/"

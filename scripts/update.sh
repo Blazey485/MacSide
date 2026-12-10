@@ -57,7 +57,7 @@ if [ "${1:-}" = "--apply" ]; then
         [ -L "$DST/docs" ] && exit 1
         /usr/bin/ditto "$SRC/docs" "$DST/docs" >/dev/null 2>&1 || exit 1
     fi
-    for name in README.md TLDR.md INSTALL.md NAVIGATION.md LICENSE Brewfile install-helpers.command; do
+    for name in README.md NAVIGATION.md LICENSE Brewfile install-helpers.command; do
         if [ -f "$SRC/$name" ]; then
             if [ -L "$DST/$name" ]; then exit 1; fi
             /bin/cp -p "$SRC/$name" "$DST/$name" || exit 1

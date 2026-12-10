@@ -12,7 +12,7 @@ MacSide/
 │       ├── macos/                        # server + app source + logo
 │       ├── scripts/                      # runtime helpers
 │       ├── docs/                         # detailed topic guides
-│       └── README.md, TLDR.md, INSTALL.md, NAVIGATION.md, LICENSE, Brewfile
+│       └── README.md, NAVIGATION.md, LICENSE, Brewfile
 ├── phone/                                # files served to the phone browser
 │   ├── panel.html                        # phone UI markup
 │   ├── panel.css                         # phone UI styles
@@ -30,11 +30,11 @@ MacSide/
 ├── Brewfile                              # run it to install optional Homebrew helpers
 ├── install-helpers.command               # Finder double-click wrapper for Brewfile
 ├── README.md                             # short guide index, shown on GitHub
-├── TLDR.md                               # short quickstart
-├── INSTALL.md                            # pretty install guide
 ├── NAVIGATION.md                         # map of every folder and file, and what it does
 ├── LICENSE                               # MIT license
 └── docs/                                 # detailed topic guides
+    ├── TLDR.md                           # short quickstart (linked from README)
+    └── INSTALL.md                        # pretty install guide
 ```
 
 ## The folders that matter

@@ -22,7 +22,7 @@ macside_app_is_stale() {
     [ -x "$bin" ] || return 0
 
     # Top-level files build-app.sh copies into Resources.
-    for src in README.md TLDR.md INSTALL.md Brewfile LICENSE \
+    for src in README.md Brewfile LICENSE \
         install-helpers.command start.command update.command; do
         if [ -e "$app_dir/$src" ] && [ "$app_dir/$src" -nt "$bin" ]; then
             return 0
