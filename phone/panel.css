@@ -36,11 +36,30 @@
     --pad-l: max(var(--gutter), calc((100% - var(--maxw)) / 2), env(safe-area-inset-left, 0px));
     --pad-r: max(var(--gutter), calc((100% - var(--maxw)) / 2), env(safe-area-inset-right, 0px));
     --tile-min: clamp(136px, 21vw, 184px);
+    /* Density tokens: comfortable by default, compact via [data-density]. */
+    --gap: clamp(10px, 1.6vw, 16px);
+    --tile-h: clamp(104px, 12vw, 130px);
+    --tile-pad: 14px 14px 18px;
+    --control-h: 48px;
     --rail-w: 300px;
     --sheet-w: 560px;
     --font-ui: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
     --font-round: ui-rounded, "SF Pro Rounded", var(--font-ui);
     --ease: cubic-bezier(.2, .7, .2, 1);
+  }
+
+  /* Compact density: same layout, smaller tiles and controls. */
+  :root[data-density="compact"] {
+    --gap: 8px;
+    --tile-h: 88px;
+    --tile-pad: 10px 12px 14px;
+    --control-h: 44px;
+  }
+
+  :root[data-density="compact"] .status-chip {
+    min-height: 24px;
+    padding-top: 1px;
+    padding-bottom: 1px;
   }
 
   /* OLED: true black, no decorative gradients. */
@@ -492,8 +511,8 @@
     border: 1px solid var(--line);
     background: var(--control);
     border-radius: 13px;
-    width: 44px;
-    height: 44px;
+    width: var(--control-h);
+    height: var(--control-h);
     display: grid;
     place-items: center;
     font-size: 18px;
@@ -522,7 +541,7 @@
     justify-content: center;
     gap: 8px;
     min-width: 0;
-    min-height: 52px;
+    min-height: 56px;
     padding: 8px 10px;
     border: 1px solid var(--line-strong);
     border-radius: 15px;
@@ -562,9 +581,13 @@
     animation: pulse .9s ease-in-out infinite;
   }
 
-  /* Live indicators: one compact row that scrolls sideways on phones. */
+  /* Live indicators: one compact row that scrolls sideways on phones.
+     Pinned above the scrolling grid by the flex layout. */
   .status-strip {
     flex: none;
+    position: relative;
+    z-index: 6;
+    background: var(--bg);
     display: flex;
     align-items: center;
     gap: 6px;
@@ -677,7 +700,7 @@
 
   .tab {
     flex: none;
-    min-height: 42px;
+    min-height: 48px;
     border: 1px solid var(--line);
     background: var(--surface-2);
     color: var(--muted);
@@ -764,7 +787,7 @@
     display: inline-flex;
     align-items: center;
     gap: 8px;
-    min-height: 48px;
+    min-height: 56px;
     padding: 0 18px;
     border: 1px solid var(--accent);
     border-radius: 999px;
@@ -794,18 +817,23 @@
     bottom: calc(20px + env(safe-area-inset-bottom, 0px));
   }
 
+  /* Pinned above the scrolling grid by the flex layout; the solid
+     background and raised layer keep it readable in every pane layout. */
   .filterbar {
     flex: none;
+    position: relative;
+    z-index: 6;
     display: flex;
     align-items: center;
     gap: 8px;
     padding: 0 var(--pad-r) 10px var(--pad-l);
+    background: var(--bg);
   }
 
   .filter-input {
     flex: 1 1 auto;
     min-width: 0;
-    height: 44px;
+    height: var(--control-h);
     border: 1px solid var(--line);
     border-radius: 13px;
     background: var(--input) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%238fa2b8' stroke-width='2.4' stroke-linecap='round'%3E%3Ccircle cx='11' cy='11' r='7'/%3E%3Cpath d='m20 20-3.5-3.5'/%3E%3C/svg%3E") no-repeat 14px center / 16px;
@@ -838,8 +866,8 @@
     border-radius: 13px;
     background: var(--control);
     color: var(--muted);
-    width: 44px;
-    height: 44px;
+    width: var(--control-h);
+    height: var(--control-h);
     display: grid;
     place-items: center;
     font-size: 18px;
@@ -863,7 +891,7 @@
     overflow-y: auto;
     -webkit-overflow-scrolling: touch;
     overscroll-behavior-y: contain;
-    padding: 6px var(--pad-r) 20px var(--pad-l);
+    padding: 6px var(--pad-r) calc(20px + env(safe-area-inset-bottom, 0px)) var(--pad-l);
     scrollbar-width: thin;
     scrollbar-color: var(--line-strong) transparent;
   }
@@ -872,7 +900,7 @@
     display: grid;
     /* min(100%, ...) keeps one valid column on very narrow screens. */
     grid-template-columns: repeat(auto-fill, minmax(min(100%, var(--tile-min)), 1fr));
-    gap: clamp(10px, 1.6vw, 16px);
+    gap: var(--gap);
     align-content: start;
   }
 
@@ -889,8 +917,8 @@
     flex-direction: column;
     align-items: flex-start;
     min-width: 0;
-    min-height: clamp(104px, 12vw, 130px);
-    padding: 14px 14px 18px;
+    min-height: var(--tile-h);
+    padding: var(--tile-pad);
     border-radius: 18px;
     border: 1px solid var(--line);
     background: var(--surface);
@@ -963,9 +991,7 @@
 
   .action[data-action="send_file"] {
     --accent: #4fd1c5;
-    background:
-      linear-gradient(160deg, rgba(79, 209, 197, .18), transparent 55%),
-      var(--surface-2);
+    background: var(--surface-2);
   }
 
   .action[data-action="send_file"] .ico {
@@ -975,9 +1001,7 @@
   .action[data-action="clipboard_get"],
   .action[data-action="clipboard_set"] {
     --accent: #f6ad55;
-    background:
-      linear-gradient(160deg, rgba(246, 173, 85, .14), transparent 55%),
-      var(--surface-2);
+    background: var(--surface-2);
   }
 
   .action[data-action="clipboard_get"] .ico,
@@ -1450,7 +1474,7 @@
 
   .saved-remove {
     flex: none;
-    min-height: 38px;
+    min-height: 44px;
     border: 1px solid var(--line);
     background: transparent;
     color: var(--err);
@@ -1471,7 +1495,7 @@
 
   .terminal-run {
     flex: none;
-    min-height: 38px;
+    min-height: 44px;
     border: 1px solid var(--line);
     background: transparent;
     color: var(--ok);
@@ -1637,8 +1661,8 @@
   }
 
   .layout-btn {
-    min-width: 38px;
-    min-height: 38px;
+    min-width: 44px;
+    min-height: 44px;
     border: 1px solid var(--line);
     border-radius: 10px;
     background: var(--control);
@@ -1675,7 +1699,7 @@
   }
 
   .btn {
-    min-height: 46px;
+    min-height: var(--control-h);
     border: 1px solid var(--line-strong);
     background: var(--control);
     color: var(--text);
@@ -1724,6 +1748,46 @@
 
   .btn:active {
     transform: scale(.98);
+  }
+
+  /* Pressed feedback for controls that did not have an :active state. */
+  .tab:active,
+  .nav-btn:active,
+  .filter-clear:active,
+  .theme-choice:active,
+  .layout-btn:active,
+  .step-chip:active,
+  .view-row:active,
+  .saved-remove:active,
+  .terminal-run:active {
+    transform: scale(.97);
+    background: var(--surface-hover);
+  }
+
+  .tab:active {
+    background: var(--surface-hover-2);
+  }
+
+  .nav-btn.active:active {
+    background: var(--accent);
+  }
+
+  /* Disabled and loading states. */
+  button:disabled {
+    opacity: .45;
+    cursor: default;
+  }
+
+  .action[aria-busy="true"],
+  .quick-btn[aria-busy="true"],
+  .scene-card[aria-busy="true"] {
+    opacity: .55;
+    pointer-events: none;
+  }
+
+  .action[aria-busy="true"] .ico,
+  .quick-btn[aria-busy="true"] .ico {
+    animation: pulse .9s ease-in-out infinite;
   }
 
   .btn+.btn {
@@ -2367,7 +2431,7 @@
     display: inline-flex;
     align-items: center;
     gap: 6px;
-    min-height: 38px;
+    min-height: 44px;
     margin: 0 6px 8px 0;
     padding: 7px 12px;
     border: 1px solid var(--line);
@@ -2411,7 +2475,7 @@
 
   .backup-line .btn {
     margin: 0;
-    min-height: 38px;
+    min-height: 44px;
     padding: 7px 12px;
     font-size: 12.5px;
   }
@@ -2661,6 +2725,12 @@
       padding-bottom: 6px;
     }
 
+    .status-chip {
+      min-height: 24px;
+      padding-top: 1px;
+      padding-bottom: 1px;
+    }
+
     .tabs {
       padding-top: 2px;
       padding-bottom: 8px;
@@ -2673,11 +2743,11 @@
     .filter-input,
     .filter-clear,
     .icon-btn {
-      height: 42px;
+      height: 44px;
     }
 
     .icon-btn {
-      width: 42px;
+      width: 44px;
     }
 
     .action {
@@ -2811,17 +2881,17 @@
 
     .filter-clear,
     .icon-btn {
+      min-width: 48px;
+      min-height: 48px;
+    }
+
+    .layout-btn {
       min-width: 44px;
       min-height: 44px;
     }
 
-    .layout-btn {
-      min-width: 42px;
-      min-height: 42px;
-    }
-
     .saved-remove {
-      min-height: 42px;
+      min-height: 44px;
     }
   }
 
