@@ -35,8 +35,8 @@ third-party Python packages.** Trusted LAN only; do not expose the port to the
 internet. macOS only; Windows is unsupported.
 
 > [!TIP]
-> Enable your browser's **Desktop mode** for more room and a horizontal layout;
-> the portrait phone layout can feel crowded.
+> The panel is built for portrait phones: promoted search, pinned favorites,
+> and collapsible groups fit one thumb — no browser Desktop mode needed.
 
 <table>
   <tr>

@@ -3,7 +3,7 @@
 [← README](../README.md) · [All docs](README.md)
 
 The phone panel is the page you open after pairing. This guide covers the
-layout, the tabs, and every built-in button.
+layout, the groups, and every built-in button.
 
 ---
 
@@ -27,36 +27,39 @@ layout, the tabs, and every built-in button.
 
 ## The bottom bar
 
-A bottom navbar keeps the phone UI simple. It has five tabs:
-**Home · Actions · More · Help · Settings**.
+A bottom navbar is the only primary navigation. It has four items:
+**Home · Scenes · Backup · More**.
 
-- **Home** is its own full screen. It shows the clock, live status, and your
-  pinned buttons.
+- **Home** is the main screen: the search bar, your pinned buttons as big
+  tiles, then every button group as a collapsible section with a sticky
+  header (tap a header to fold it away; your choice is saved on this phone).
+  **Restart**, **Shut down**, and **Empty trash** sit apart in an **Admin**
+  group at the bottom and still ask you to confirm.
 
-  Use **Hide pinned** here, or **Settings → Customize view**, to hide them.
+  Use **Hide pinned** here, or open **Customize view** from More, to hide the
+  pinned row.
 
-- **Actions** holds the group chips and the filter.
+- **Scenes** and **Backup** open those pages directly.
 
-- **More** puts **Scenes** and **Backup** first. The other panels are under
-  **All panels**.
-
-- **Help** opens this guide as a popup.
-
-- **Settings** holds setup tools and rare actions.
+- **More** lists the other panels (Sound, Find, System, Clips, Stats,
+  History) plus tools: Guide, Settings, Customize view, Theme, Arrange
+  buttons, Your apps, Your scripts, and Devices (admins only).
 
 ---
 
 ## Customizing the view
 
-**Settings → Customize view** is saved per phone.
+**More → Customize view** is saved per phone.
 
 Turn on **Only pinned + status** to get a screen with a 3-column pinned grid and
 live Mac status. In landscape it uses the whole screen instead of the side rail.
 
-You can also hide whole groups, such as **Apps**, **System**, and **Media**.
+You can also hide whole groups, such as **Apps**, **System**, and **Media** —
+hidden groups disappear from Home and from search results.
 
-Pinned buttons and status chips each have their own toggle. **Show all groups**
-restores the tabs.
+Pinned buttons and status chips each have their own toggle, and **Compact
+density** shrinks tiles and controls for a denser Home. **Show all groups**
+brings every group back.
 
 ---
 
@@ -66,8 +69,8 @@ There are fourteen themes: **Standard, OLED, Contrast, Ocean, Sunset,
 Forest, Violet, Dracula, Nord, Solarized, Gruvbox, Catppuccin, Tokyo Night,
 Light (for weirdos)**. Each phone saves its own choice.
 
-Tap **◐**, or use **Settings → Change theme**, to open a picker with a color
-preview for each theme. Tap one to apply it.
+Tap **◐** in the search bar, or use **More → Theme**, to open a picker with a
+color preview for each theme. Tap one to apply it.
 
 The app's **Themes** tab only sets the default for phones that have never chosen
 a color. An existing phone color is never overwritten.
@@ -76,13 +79,14 @@ a color. An existing phone color is never overwritten.
 
 ## Searching and arranging buttons
 
-The filter searches visible group, label, name, and note. Hidden items are
-excluded and pinned items are included.
+The search bar on Home searches visible group, label, name, and note across
+every group. Hidden items are excluded and pinned items are included. A search
+with no matches says so and offers **Clear search**.
 
 Tap **i** on a button to see its note, to run it, to favorite or unfavorite it,
 or to hide it.
 
-**Settings → Arrange buttons** lets you reorder buttons, pin as many as you like,
+**More → Arrange buttons** lets you reorder buttons, pin as many as you like,
 hide or restore them, and reset to the default.
 
 The layout lives in `.state/layout.json` and is shared by all phones.
@@ -113,6 +117,10 @@ data keeps `no-store`.
 A successful action clears the cache and refreshes the chips right away, so
 Mute/unmute and volume changes stay in sync.
 
+Tiles mirror live state too: volume tiles show the current percentage (or
+"Muted"), the battery tile shows its charge, media tiles show the current
+track, and audio tiles show the current output device.
+
 The Media group adds a tappable now-playing card for Spotify and Music. Tap it to
 open playback controls.
 
@@ -122,12 +130,14 @@ The panel keeps the screen awake when the browser supports a wake lock.
 
 ## More and Settings
 
-**More** shows **Scenes** and **Backup** up front. **Sound**, **Find**,
-**System**, **Clips**, **Stats**, and **History** sit under **All panels**.
+**More** is a page: the other panels (**Sound**, **Find**, **System**,
+**Clips**, **Stats**, **History**) plus shortcut buttons for the Guide,
+Settings, Customize view, Theme, Arrange buttons, Your apps, Your scripts,
+and Devices.
 
 Phones open Home by default.
 
-**Settings** holds:
+**Settings** (from More) holds:
 
 - approve devices (master token)
 
@@ -191,8 +201,9 @@ The shipped `ACTIONS` list has **42 buttons**.
 Restart the server after editing `macos/server.py`, then reload the page. The
 internal names are in `GET /actions`.
 
-Buttons marked **(menu)** are available from **Settings → More actions**. They
-are hidden from the grid by default.
+Buttons marked **(menu)** are hidden from Home's groups by default; find most
+of them under **More → Settings**. **Restart**, **Shut down**, and **Empty
+trash** instead live in the **Admin** group at the bottom of Home.
 
 ### Apps (5)
 
@@ -281,11 +292,11 @@ is there. Nothing is passed through a shell.
 
 ## Extra pages
 
-Home is the landing page. **Scenes** and **Backup** are the two front pages in
-the bottom **More** tab. The rest live under **All panels**.
+Home is the landing page. **Scenes** and **Backup** have their own bottom-nav
+items. The rest live on the **More** page.
 
-- **Home:** clock, live status cards, as many pinned buttons as you like, and
-  one-tap links to Scenes, System, and Ping.
+- **Home:** search, pinned buttons, and every group as a collapsible section
+  (with **Admin** at the bottom). The live status chips stay pinned above it.
 
 - **Scenes:** whitelisted mini-routines defined in `macos/server.py`, plus scenes
   built on the phone.
@@ -363,8 +374,8 @@ the bottom **More** tab. The rest live under **All panels**.
 
   Text you typed is never stored. The master token can clear the history.
 
-The standalone guide lives on the bottom bar as **Help**. It opens as a popup
-with setup, no-Rex behavior, a connection checklist, and everyday tips.
+The standalone guide opens from **More → Guide** as a popup with setup,
+no-Rex behavior, a connection checklist, and everyday tips.
 
 ---
 

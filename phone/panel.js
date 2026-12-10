@@ -80,7 +80,7 @@
 		violet: { bg: "#0e0a1f", accent: "#a78bfa", soft: "#322a5e" },
 		dracula: { bg: "#23242f", accent: "#ff79c6", soft: "#44475a" },
 		nord: { bg: "#2e3440", accent: "#88c0d0", soft: "#434c5e" },
-		solarized: { bg: "#002b36", accent: "#268bd2", soft: "#0e4a5a" },
+		solarized: { bg: "#002b36", accent: "#6bb0e0", soft: "#0e4a5a" },
 		gruvbox: { bg: "#282828", accent: "#fabd2f", soft: "#504945" },
 		catppuccin: { bg: "#1e1e2e", accent: "#cba6f7", soft: "#45475a" },
 		tokyonight: { bg: "#1a1b26", accent: "#7aa2f7", soft: "#363a52" },
