@@ -1132,8 +1132,8 @@
 			setStatusChip(
 				els.chipReach,
 				els.reachText,
-				"Mac online",
-				"on"
+				data.locked === true ? "Locked" : "Unlocked",
+				data.locked === true ? "warn" : "on"
 			);
 			if (typeof data.volume === "number") {
 				setStatusChip(

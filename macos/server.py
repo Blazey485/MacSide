@@ -3196,7 +3196,7 @@ def stage_transfer(name, file_bytes, kind="file"):
 
 
 def _read_status():
-    """Read volume and battery from the Mac. Runs at most once per TTL."""
+    """Read volume, battery and lock state. Runs at most once per TTL."""
     volume = None
     muted = None
     audio = short_output(
@@ -3227,6 +3227,16 @@ def _read_status():
             or "ac power" in lowered
         )
 
+    # IOConsoleLocked on the Root object is an explicit Yes/No (unlike
+    # CGSSessionScreenIsLocked, which is simply absent when unlocked), so
+    # a failed read stays None instead of being guessed as unlocked.
+    locked = None
+    console = short_output(["/usr/sbin/ioreg", "-n", "Root", "-d1"])
+    if console:
+        match = re.search(r'"IOConsoleLocked"\s*=\s*(Yes|No)\b', console)
+        if match:
+            locked = match.group(1) == "Yes"
+
     data = {
         "ok": True,
         "reachable": True,
@@ -3234,6 +3244,7 @@ def _read_status():
         "muted": muted,
         "battery": battery,
         "charging": charging,
+        "locked": locked,
     }
     return data
 
