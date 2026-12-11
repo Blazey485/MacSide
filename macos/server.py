@@ -4734,9 +4734,24 @@ class MacSideHandler(BaseHTTPRequestHandler):
             return
 
         if path == "/status":
-            if not self._require_auth():
+            level = self._auth_level()
+            if not level:
                 return
-            self._send_json(200, system_status())
+            # The phone polls this every 3 s; reporting the caller's
+            # current permission here lets it notice a promote/demote/
+            # revoke made on the Mac and re-apply its role immediately,
+            # instead of keeping stale UI until the page is refreshed.
+            data = system_status()
+            data["role"] = level
+            data["device_status"] = getattr(self, "_device_status", None) or (
+                "admin"
+                if level == "admin"
+                else "spectate"
+                if level == "spectate"
+                else "trusted"
+            )
+            data["terminal"] = bool(self.server.allow_terminal)
+            self._send_json(200, data)
             return
 
         if path == "/now-playing":

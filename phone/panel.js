@@ -1225,11 +1225,34 @@
 					"No battery"
 				);
 			}
+			// Permission or Terminal-setting changes made on the Mac
+			// show up here (/status reports this request's role).
+			// Reload the action set so spectate/admin UI applies
+			// immediately instead of on the next page refresh. Older
+			// servers omit these fields; then nothing changes.
+			if (
+				typeof data.role === "string" &&
+				(data.role !== state.role ||
+					(data.device_status &&
+						data.device_status !== state.deviceStatus) ||
+					(typeof data.terminal === "boolean" &&
+						data.terminal !== state.terminal))
+			) {
+				await loadActions();
+				return;
+			}
 			updateTileStates();
 			if (state.group === "Media") {
 				pollNowPlaying();
 			}
 		} catch (err) {
+			if (err && err.status === 401) {
+				// Revoked (or no longer accepted): let loadActions
+				// show the lock screen instead of sitting on a
+				// stale panel that only says Offline.
+				await loadActions();
+				return;
+			}
 			setStatusChip(
 				els.chipReach,
 				els.reachText,
