@@ -768,17 +768,21 @@
   html:fullscreen .top,
   html:fullscreen .bottom-nav,
   html:-webkit-full-screen .top,
-  html:-webkit-full-screen .bottom-nav {
+  html:-webkit-full-screen .bottom-nav,
+  html.fs-on .top,
+  html.fs-on .bottom-nav {
     display: none;
   }
 
   html:fullscreen .filterbar,
-  html:-webkit-full-screen .filterbar {
+  html:-webkit-full-screen .filterbar,
+  html.fs-on .filterbar {
     display: none;
   }
 
   html:fullscreen body.fs-search-open .filterbar,
-  html:-webkit-full-screen body.fs-search-open .filterbar {
+  html:-webkit-full-screen body.fs-search-open .filterbar,
+  html.fs-on body.fs-search-open .filterbar {
     display: flex;
     position: fixed;
     left: 0;
@@ -791,7 +795,8 @@
   }
 
   html:fullscreen main,
-  html:-webkit-full-screen main {
+  html:-webkit-full-screen main,
+  html.fs-on main {
     padding-bottom: calc(84px + env(safe-area-inset-bottom, 0px));
   }
 
@@ -805,7 +810,8 @@
   }
 
   html:fullscreen .fs-bar,
-  html:-webkit-full-screen .fs-bar {
+  html:-webkit-full-screen .fs-bar,
+  html.fs-on .fs-bar {
     display: flex;
   }
 

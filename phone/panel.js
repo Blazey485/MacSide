@@ -400,13 +400,22 @@
 		renderMenu();
 	}
 
+	function isFullscreen() {
+		return !!(
+			document.fullscreenElement ||
+			document.webkitFullscreenElement
+		);
+	}
+
 	function renderFullscreenButton() {
-		els.topFullscreen.hidden =
-			!document.documentElement.requestFullscreen;
-		els.topFullscreen.textContent = document.fullscreenElement
+		var root = document.documentElement;
+		els.topFullscreen.hidden = !(
+			root.requestFullscreen || root.webkitRequestFullscreen
+		);
+		els.topFullscreen.textContent = isFullscreen()
 			? "\u2922"
 			: "\u26f6";
-		els.topFullscreen.title = document.fullscreenElement
+		els.topFullscreen.title = isFullscreen()
 			? "Exit fullscreen"
 			: "Fullscreen";
 		els.topFullscreen.setAttribute(
@@ -453,7 +462,9 @@
 	// exit button, since the top bar is hidden). Only shown while
 	// actually fullscreen, and search only on action surfaces.
 	function syncFsBar() {
-		var fs = !!document.fullscreenElement;
+		var fs = isFullscreen();
+		// JS mirror of :fullscreen, so WebKit needs no pseudo-class luck.
+		document.documentElement.classList.toggle("fs-on", fs);
 		if (!fs) {
 			document.body.classList.remove("fs-search-open");
 		}
@@ -488,16 +499,26 @@
 
 	function toggleFullscreen() {
 		try {
-			if (document.fullscreenElement) {
-				var exitResult = document.exitFullscreen();
-				if (exitResult && exitResult.catch) {
-					exitResult.catch(function () {});
+			if (isFullscreen()) {
+				var exit =
+					document.exitFullscreen ||
+					document.webkitExitFullscreen;
+				if (exit) {
+					var exitResult = exit.call(document);
+					if (exitResult && exitResult.catch) {
+						exitResult.catch(function () {});
+					}
 				}
 			} else {
-				var enterResult =
-					document.documentElement.requestFullscreen();
-				if (enterResult && enterResult.catch) {
-					enterResult.catch(function () {});
+				var root = document.documentElement;
+				var enter =
+					root.requestFullscreen ||
+					root.webkitRequestFullscreen;
+				if (enter) {
+					var enterResult = enter.call(root);
+					if (enterResult && enterResult.catch) {
+						enterResult.catch(function () {});
+					}
 				}
 			}
 		} catch (err) {}
@@ -6713,7 +6734,7 @@
 			if (event.key === "Escape") {
 				setFilter("");
 				els.filterInput.blur();
-				if (document.fullscreenElement) {
+				if (isFullscreen()) {
 					setFsSearchOpen(false);
 				}
 			}
@@ -6721,7 +6742,7 @@
 	);
 	els.filterClear.addEventListener("click", function () {
 		setFilter("");
-		if (document.fullscreenElement) {
+		if (isFullscreen()) {
 			setFsSearchOpen(false);
 		} else {
 			els.filterInput.focus();
@@ -7033,10 +7054,15 @@
 	});
 
 	els.topFullscreen.addEventListener("click", toggleFullscreen);
-	document.addEventListener("fullscreenchange", function () {
+	function onFullscreenChange() {
 		renderFullscreenButton();
 		syncFsBar();
-	});
+	}
+	document.addEventListener("fullscreenchange", onFullscreenChange);
+	document.addEventListener(
+		"webkitfullscreenchange",
+		onFullscreenChange
+	);
 	renderFullscreenButton();
 
 	els.topTerminal.addEventListener("click", openTerminal);
