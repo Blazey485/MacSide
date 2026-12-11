@@ -469,6 +469,10 @@
 		var fs = isFullscreen();
 		// JS mirror of :fullscreen, so WebKit needs no pseudo-class luck.
 		document.documentElement.classList.toggle("fs-on", fs);
+		if (fs) {
+			// The whole top bar (menu included) hides in fullscreen.
+			setTopMenuOpen(false);
+		}
 		if (!fs) {
 			document.body.classList.remove("fs-search-open");
 		}
@@ -798,6 +802,57 @@
 				button.removeAttribute("aria-current");
 			}
 		}
+		if (els.topMenu) {
+			var menuButtons =
+				els.topMenu.querySelectorAll("[data-nav]");
+			for (var j = 0; j < menuButtons.length; j++) {
+				var item = menuButtons[j];
+				var itemOn =
+					item.getAttribute("data-nav") === section;
+				item.classList.toggle("active", itemOn);
+				if (itemOn) {
+					item.setAttribute("aria-current", "page");
+				} else {
+					item.removeAttribute("aria-current");
+				}
+			}
+		}
+	}
+
+	// Shared by the bottom navbar and the top-right menu, so both jump
+	// to a section in exactly the same way.
+	function goToNavSection(section) {
+		function leaveMinimal() {
+			if (state.view.minimal) {
+				setViewFlag("minimal", false);
+			}
+		}
+		if (section === "home") {
+			leaveMinimal();
+			selectPage("@home");
+		} else if (section === "scenes") {
+			leaveMinimal();
+			selectPage("@scenes");
+		} else if (section === "backup") {
+			leaveMinimal();
+			selectPage("@backup");
+		} else if (section === "more") {
+			leaveMinimal();
+			selectPage("@more");
+		} else if (section === "settings") {
+			openMenu();
+		}
+	}
+
+	function setTopMenuOpen(open) {
+		if (!els.topMenuBtn || !els.topMenu) {
+			return;
+		}
+		els.topMenu.hidden = !open;
+		els.topMenuBtn.setAttribute(
+			"aria-expanded",
+			open ? "true" : "false"
+		);
 	}
 
 	function loadView() {
@@ -1231,6 +1286,8 @@
 		themeClose: $("#themeClose"),
 		topFullscreen: $("#topFullscreen"),
 		topTerminal: $("#topTerminal"),
+		topMenuBtn: $("#topMenuBtn"),
+		topMenu: $("#topMenu"),
 		lockError: $("#lockError"),
 		lockIntro: $("#lockIntro"),
 		lockDivider: $("#lockDivider"),
@@ -6566,26 +6623,36 @@
 		if (!button) {
 			return;
 		}
-		var section = button.getAttribute("data-nav");
-		function leaveMinimal() {
-			if (state.view.minimal) {
-				setViewFlag("minimal", false);
-			}
+		goToNavSection(button.getAttribute("data-nav"));
+	});
+	els.topMenuBtn.addEventListener("click", function () {
+		setTopMenuOpen(els.topMenu.hidden);
+	});
+	els.topMenu.addEventListener("click", function (event) {
+		var item = event.target.closest("[data-nav]");
+		if (!item) {
+			return;
 		}
-		if (section === "home") {
-			leaveMinimal();
-			selectPage("@home");
-		} else if (section === "scenes") {
-			leaveMinimal();
-			selectPage("@scenes");
-		} else if (section === "backup") {
-			leaveMinimal();
-			selectPage("@backup");
-		} else if (section === "more") {
-			leaveMinimal();
-			selectPage("@more");
-		} else if (section === "settings") {
-			openMenu();
+		setTopMenuOpen(false);
+		goToNavSection(item.getAttribute("data-nav"));
+	});
+	document.addEventListener("click", function (event) {
+		if (
+			els.topMenu &&
+			!els.topMenu.hidden &&
+			!event.target.closest(".top")
+		) {
+			setTopMenuOpen(false);
+		}
+	});
+	document.addEventListener("keydown", function (event) {
+		if (
+			event.key === "Escape" &&
+			els.topMenu &&
+			!els.topMenu.hidden
+		) {
+			setTopMenuOpen(false);
+			els.topMenuBtn.focus();
 		}
 	});
 	els.viewMinimal.addEventListener("click", function () {

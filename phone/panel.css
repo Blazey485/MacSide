@@ -456,6 +456,8 @@
      ========================================================================== */
   .top {
     flex: none;
+    position: relative;
+    z-index: 20;
     display: flex;
     align-items: center;
     justify-content: space-between;
@@ -511,6 +513,59 @@
 
   .icon-btn:active {
     transform: scale(.95);
+  }
+
+  /* Top-right menu: the bottom-nav sections again, for one-thumb reach
+     from the top bar. Anchored under the header's right edge. */
+  .top-menu {
+    position: absolute;
+    top: calc(100% + 6px);
+    right: var(--pad-r);
+    z-index: 20;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 210px;
+    max-width: calc(100vw - 24px);
+    padding: 6px;
+    border: 1px solid var(--line-strong);
+    border-radius: 14px;
+    background: var(--panel);
+    box-shadow: 0 18px 40px -18px #000;
+  }
+
+  .top-menu-item {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-height: 44px;
+    border: 1px solid transparent;
+    border-radius: 10px;
+    background: transparent;
+    color: var(--text);
+    padding: 8px 12px;
+    font-size: 0.875rem;
+    font-weight: 650;
+    text-align: left;
+    cursor: pointer;
+    touch-action: manipulation;
+    transition: transform .08s, background-color .15s;
+  }
+
+  .top-menu-item:active {
+    transform: scale(.98);
+  }
+
+  .top-menu-item.active {
+    background: var(--accent);
+    border-color: var(--accent);
+    color: var(--on-accent);
+  }
+
+  .top-menu-icon {
+    flex: none;
+    font-size: 1.125rem;
+    line-height: 1;
   }
 
   .quick {
