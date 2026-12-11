@@ -80,7 +80,7 @@ with spawn_lock:
     cold_spawns = len(spawned)
     spawned.clear()
 check("8 concurrent cold /status calls cause one refresh",
-      cold_spawns == 3, "spawned %d commands" % cold_spawns)
+      cold_spawns == 4, "spawned %d commands" % cold_spawns)
 
 # Warm cache -> no refresh at all.
 for _ in range(5):

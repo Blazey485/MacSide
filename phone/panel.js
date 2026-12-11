@@ -20,6 +20,31 @@
 		status: true,
 		hiddenGroups: []
 	};
+	var CHIPS_KEY = "macside.chips";
+	// Premade status-strip chips. The first three ship enabled; the
+	// rest are opt-in. All are fed by the existing /status poll plus
+	// /now-playing, so enabling one costs no extra polling.
+	var DEFAULT_CHIPS = ["reach", "vol", "battery"];
+	var CHIP_CATALOG = [
+		{ id: "reach", label: "Mac state", detail: "Locked / Unlocked / Offline" },
+		{ id: "vol", label: "Volume", detail: "Volume % or Muted" },
+		{ id: "battery", label: "Battery", detail: "Charge % and charging" },
+		{ id: "now", label: "Now playing", detail: "Current track" },
+		{ id: "output", label: "Audio output", detail: "Current output device" },
+		{ id: "access", label: "My access", detail: "Master / Trusted / Spectate" },
+		{ id: "terminal", label: "Terminal", detail: "Run in Terminal on/off" },
+		{ id: "transfer", label: "File from Mac", detail: "Waiting file name" }
+	];
+	var CHIP_DOM = {
+		reach: "chipReach",
+		vol: "chipVol",
+		battery: "chipBattery",
+		now: "chipNow",
+		output: "chipOutput",
+		access: "chipAccess",
+		terminal: "chipTerminal",
+		transfer: "chipTransfer"
+	};
 	var THEMES = [
 		"standard",
 		"oled",
@@ -211,6 +236,7 @@
 			status: true,
 			hiddenGroups: []
 		},
+		chips: DEFAULT_CHIPS.slice(),
 		density: "comfortable",
 		brightnessLevel: 50,
 		brightnessSteps: null,
@@ -892,13 +918,103 @@
 		} catch (err) {}
 	}
 
+	// Status chips are a phone-local choice, like the view settings:
+	// which premade chips show in the strip. Stored as a plain list
+	// of chip ids under CHIPS_KEY.
+	function loadChips() {
+		try {
+			var raw = localStorage.getItem(CHIPS_KEY);
+			if (!raw) {
+				return DEFAULT_CHIPS.slice();
+			}
+			var parsed = JSON.parse(raw);
+			if (!Array.isArray(parsed)) {
+				return DEFAULT_CHIPS.slice();
+			}
+			return parsed.filter(function (id) {
+				return CHIP_CATALOG.some(function (chip) {
+					return chip.id === id;
+				});
+			});
+		} catch (err) {
+			return DEFAULT_CHIPS.slice();
+		}
+	}
+
+	function saveChips() {
+		try {
+			localStorage.setItem(CHIPS_KEY, JSON.stringify(state.chips));
+		} catch (err) {}
+	}
+
+	function chipEnabled(id) {
+		return state.chips.indexOf(id) >= 0;
+	}
+
+	function applyChips() {
+		CHIP_CATALOG.forEach(function (chip) {
+			var el = document.getElementById(CHIP_DOM[chip.id]);
+			if (el) {
+				el.hidden = !chipEnabled(chip.id);
+			}
+		});
+	}
+
+	function renderChips() {
+		clear(els.chipsList);
+		CHIP_CATALOG.forEach(function (chip) {
+			var on = chipEnabled(chip.id);
+			var row = makeNode(
+				"button",
+				"view-row" + (on ? " on" : ""),
+				""
+			);
+			row.type = "button";
+			row.title = chip.detail;
+			row.setAttribute("aria-pressed", on ? "true" : "false");
+			row.appendChild(makeNode("span", "view-dot", ""));
+			row.appendChild(makeNode("span", "view-name", chip.label));
+			row.appendChild(
+				makeNode("span", "view-state", on ? "Shown" : "Hidden")
+			);
+			row.addEventListener("click", function () {
+				toggleChip(chip.id);
+			});
+			els.chipsList.appendChild(row);
+		});
+	}
+
+	function toggleChip(id) {
+		var index = state.chips.indexOf(id);
+		if (index >= 0) {
+			state.chips.splice(index, 1);
+		} else {
+			state.chips.push(id);
+		}
+		saveChips();
+		applyChips();
+		applyViewState();
+		renderChips();
+	}
+
+	function openChips() {
+		renderChips();
+		els.chipsModal.hidden = false;
+	}
+
+	function closeChips() {
+		els.chipsModal.hidden = true;
+	}
+
 	function isGroupVisible(group) {
 		return state.view.hiddenGroups.indexOf(group) < 0;
 	}
 
 	function applyViewState() {
 		els.app.classList.toggle("minimal-view", state.view.minimal);
-		els.statusStrip.hidden = !state.view.status;
+		applyChips();
+		els.statusStrip.hidden =
+			!state.view.status || state.chips.length === 0;
 		// Section tabs show on Home and on group pages, not on other
 		// special pages (Scenes, Backup, ...) or in minimal view.
 		els.tabs.hidden =
@@ -1164,6 +1280,21 @@
 		}
 	}
 
+	function setNowChip() {
+		var now = state.nowPlaying;
+		var text;
+		if (!now || !now.title) {
+			text = "Nothing playing";
+		} else if (now.playing) {
+			text = [now.title, now.artist]
+				.filter(Boolean)
+				.join(" · ");
+		} else {
+			text = "Paused · " + now.title;
+		}
+		setStatusChip(els.chipNow, els.nowText, text);
+	}
+
 	async function pollStatus() {
 		if (
 			!state.token ||
@@ -1225,6 +1356,63 @@
 					"No battery"
 				);
 			}
+			setNowChip();
+			if (typeof data.audio_output === "string" && data.audio_output) {
+				state.currentOutput = data.audio_output;
+			}
+			setStatusChip(
+				els.chipOutput,
+				els.outputText,
+				data.audio_output ? data.audio_output : "Output --"
+			);
+			var access = data.device_status || data.role;
+			if (access === "admin") {
+				setStatusChip(
+					els.chipAccess,
+					els.accessText,
+					"Master",
+					"on"
+				);
+			} else if (access === "spectate") {
+				setStatusChip(
+					els.chipAccess,
+					els.accessText,
+					"Spectate",
+					"warn"
+				);
+			} else if (access) {
+				setStatusChip(els.chipAccess, els.accessText, "Trusted");
+			} else {
+				setStatusChip(els.chipAccess, els.accessText, "Access --");
+			}
+			if (typeof data.terminal === "boolean") {
+				setStatusChip(
+					els.chipTerminal,
+					els.terminalText,
+					data.terminal ? "Terminal on" : "Terminal off",
+					data.terminal ? "warn" : ""
+				);
+			} else {
+				setStatusChip(
+					els.chipTerminal,
+					els.terminalText,
+					"Terminal --"
+				);
+			}
+			if (data.transfer && data.transfer.name) {
+				setStatusChip(
+					els.chipTransfer,
+					els.transferText,
+					data.transfer.name,
+					"on"
+				);
+			} else {
+				setStatusChip(
+					els.chipTransfer,
+					els.transferText,
+					"No file waiting"
+				);
+			}
 			// Permission or Terminal-setting changes made on the Mac
 			// show up here (/status reports this request's role).
 			// Reload the action set so spectate/admin UI applies
@@ -1242,7 +1430,7 @@
 				return;
 			}
 			updateTileStates();
-			if (state.group === "Media") {
+			if (state.group === "Media" || chipEnabled("now")) {
 				pollNowPlaying();
 			}
 		} catch (err) {
@@ -1303,6 +1491,16 @@
 		volText: $("#volText"),
 		chipBattery: $("#chipBattery"),
 		batteryText: $("#batteryText"),
+		chipNow: $("#chipNow"),
+		nowText: $("#nowText"),
+		chipOutput: $("#chipOutput"),
+		outputText: $("#outputText"),
+		chipAccess: $("#chipAccess"),
+		accessText: $("#accessText"),
+		chipTerminal: $("#chipTerminal"),
+		terminalText: $("#terminalText"),
+		chipTransfer: $("#chipTransfer"),
+		transferText: $("#transferText"),
 		filterInput: $("#filterInput"),
 		filterClear: $("#filterClear"),
 		filterCount: $("#filterCount"),
@@ -1356,6 +1554,10 @@
 		menuLayout: $("#menuLayout"),
 		menuApps: $("#menuApps"),
 		menuScripts: $("#menuScripts"),
+		menuChips: $("#menuChips"),
+		chipsModal: $("#chipsModal"),
+		chipsList: $("#chipsList"),
+		chipsClose: $("#chipsClose"),
 		menuTheme: $("#menuTheme"),
 		menuTerminal: $("#menuTerminal"),
 		menuReset: $("#menuReset"),
@@ -1851,6 +2053,7 @@
 				});
 			}
 			state.view = loadView();
+			state.chips = loadChips();
 			var saved = "";
 			try {
 				saved = localStorage.getItem(GROUP_KEY) || "";
@@ -4149,6 +4352,7 @@
 				);
 			}
 			updateTileStates();
+			setNowChip();
 		} catch (err) {
 			// The status strip already shows connection problems; stay quiet here.
 		} finally {
@@ -6754,6 +6958,16 @@
 	els.menuApps.addEventListener("click", function () {
 		closeMenu();
 		openAppsManager();
+	});
+	els.menuChips.addEventListener("click", function () {
+		closeMenu();
+		openChips();
+	});
+	els.chipsClose.addEventListener("click", closeChips);
+	els.chipsModal.addEventListener("click", function (event) {
+		if (event.target === els.chipsModal) {
+			closeChips();
+		}
 	});
 	els.menuScripts.addEventListener("click", function () {
 		closeMenu();

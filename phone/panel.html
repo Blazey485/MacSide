@@ -52,7 +52,7 @@
 		/>
 		<link
 			rel="stylesheet"
-			href="/panel.css?v=18"
+			href="/panel.css?v=19"
 		/>
 	</head>
 	<body>
@@ -139,6 +139,71 @@
 							&#128267;
 						</span>
 						<span id="batteryText">Battery &mdash;</span>
+					</span>
+					<span
+						id="chipNow"
+						class="status-chip"
+						hidden
+					>
+						<span
+							class="chip-icon"
+							aria-hidden="true"
+						>
+							&#127925;
+						</span>
+						<span id="nowText">Nothing playing</span>
+					</span>
+					<span
+						id="chipOutput"
+						class="status-chip"
+						hidden
+					>
+						<span
+							class="chip-icon"
+							aria-hidden="true"
+						>
+							&#127911;
+						</span>
+						<span id="outputText">Output &mdash;</span>
+					</span>
+					<span
+						id="chipAccess"
+						class="status-chip"
+						hidden
+					>
+						<span
+							class="chip-icon"
+							aria-hidden="true"
+						>
+							&#128737;
+						</span>
+						<span id="accessText">Access &mdash;</span>
+					</span>
+					<span
+						id="chipTerminal"
+						class="status-chip"
+						hidden
+					>
+						<span
+							class="chip-icon"
+							aria-hidden="true"
+						>
+							&gt;_
+						</span>
+						<span id="terminalText">Terminal &mdash;</span>
+					</span>
+					<span
+						id="chipTransfer"
+						class="status-chip"
+						hidden
+					>
+						<span
+							class="chip-icon"
+							aria-hidden="true"
+						>
+							&#11015;
+						</span>
+						<span id="transferText">No file waiting</span>
 					</span>
 				</div>
 			</div>
@@ -1052,6 +1117,37 @@
 		</div>
 
 		<div
+			id="chipsModal"
+			class="modal"
+			hidden
+		>
+			<div
+				class="sheet"
+				role="dialog"
+				aria-modal="true"
+				aria-labelledby="chipsTitle"
+			>
+				<h2 id="chipsTitle">Status chips</h2>
+				<p class="apps-msg">
+					Choose what shows in the status strip under the MacSide name. Tap a chip to add or remove it. Saved on this phone only.
+				</p>
+				<div
+					id="chipsList"
+					class="view-list"
+				></div>
+				<div class="sheet-actions">
+					<button
+						id="chipsClose"
+						class="btn primary"
+						type="button"
+					>
+						Done
+					</button>
+				</div>
+			</div>
+		</div>
+
+		<div
 			id="brightnessModal"
 			class="modal"
 			hidden
@@ -1303,6 +1399,13 @@
 						&#10133; Add or remove apps
 					</button>
 					<button
+						id="menuChips"
+						class="btn ghost"
+						type="button"
+					>
+						&#9679; Status chips
+					</button>
+					<button
 						id="menuScripts"
 						class="btn ghost"
 						type="button"
@@ -1369,6 +1472,6 @@
 			</div>
 		</div>
 
-		<script src="/panel.js?v=18"></script>
+		<script src="/panel.js?v=19"></script>
 	</body>
 </html>

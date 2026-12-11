@@ -3245,6 +3245,9 @@ def _read_status():
         "battery": battery,
         "charging": charging,
         "locked": locked,
+        # For the optional Audio output status chip (and tile subtitle).
+        # Empty string when SwitchAudioSource is unavailable.
+        "audio_output": audio_output_current_name(),
     }
     return data
 
