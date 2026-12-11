@@ -156,7 +156,9 @@ Phones open Home by default.
 
 Approved phones can still use ordinary whitelisted buttons.
 
-The **⛶** button in the top bar toggles fullscreen and hides the bottom navbar.
+The **⛶** button in the top bar toggles fullscreen. In fullscreen the MacSide
+bar and bottom navbar hide, and search becomes a 🔍 icon at the bottom right
+(tap it to open the search bar); the ⛶ button down there exits fullscreen.
 Tap it again to return to normal.
 
 See [Extra pages](#extra-pages) for the full list.

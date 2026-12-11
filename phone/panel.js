@@ -440,6 +440,43 @@
 		els.topTerminal.setAttribute("aria-label", "Run in Terminal");
 	}
 
+	// Fullscreen extras: search becomes a bottom icon button (plus an
+	// exit button, since the top bar is hidden). Only shown while
+	// actually fullscreen, and search only on action surfaces.
+	function syncFsBar() {
+		var fs = !!document.fullscreenElement;
+		if (!fs) {
+			document.body.classList.remove("fs-search-open");
+		}
+		var onActionSurface =
+			state.group === "@home" || !isSpecialPage(state.group);
+		els.fsSearchBtn.hidden = !(
+			fs &&
+			onActionSurface &&
+			!state.view.minimal
+		);
+		els.fsExitBtn.hidden = !fs;
+		els.fsBar.hidden =
+			els.fsSearchBtn.hidden && els.fsExitBtn.hidden;
+		els.fsSearchBtn.setAttribute(
+			"aria-expanded",
+			document.body.classList.contains("fs-search-open")
+				? "true"
+				: "false"
+		);
+	}
+
+	function setFsSearchOpen(open) {
+		document.body.classList.toggle("fs-search-open", !!open);
+		els.fsSearchBtn.setAttribute(
+			"aria-expanded",
+			open ? "true" : "false"
+		);
+		if (open) {
+			els.filterInput.focus();
+		}
+	}
+
 	function toggleFullscreen() {
 		try {
 			if (document.fullscreenElement) {
@@ -1092,6 +1129,9 @@
 		deviceName: $("#deviceName"),
 		requestBtn: $("#requestBtn"),
 		bottomNav: $("#bottomNav"),
+		fsBar: $("#fsBar"),
+		fsSearchBtn: $("#fsSearchBtn"),
+		fsExitBtn: $("#fsExitBtn"),
 		viewModal: $("#viewModal"),
 		viewGroups: $("#viewGroups"),
 		viewMinimal: $("#viewMinimal"),
@@ -2971,6 +3011,21 @@
 			els.grid.appendChild(renderNowCard(state.nowPlaying));
 		}
 
+		// Shortcut first, so adding an app never needs a scroll.
+		if (group === "Apps") {
+			var add = makePlainTile(
+				"+",
+				"Add more apps",
+				"Your apps and websites",
+				"Apps",
+				function () {
+					openAppsManager();
+				}
+			);
+			add.setAttribute("data-action", "@add-apps");
+			els.grid.appendChild(add);
+		}
+
 		var subs = visibleSubgroups(group).filter(function (sub) {
 			return sub !== "Receive from Mac";
 		});
@@ -3015,19 +3070,6 @@
 			);
 			receive.setAttribute("data-action", "@receive");
 			els.grid.appendChild(receive);
-		}
-		if (group === "Apps") {
-			var add = makePlainTile(
-				"+",
-				"Add more apps",
-				"Your apps and websites",
-				"Apps",
-				function () {
-					openAppsManager();
-				}
-			);
-			add.setAttribute("data-action", "@add-apps");
-			els.grid.appendChild(add);
 		}
 		if (
 			!actions.length &&
@@ -5312,6 +5354,7 @@
 		clear(els.grid);
 		renderTabs();
 		if (state.view.minimal) {
+			syncFsBar();
 			return;
 		}
 		var onActionSurface =
@@ -5329,6 +5372,7 @@
 		} else {
 			renderGroupPage(state.group);
 		}
+		syncFsBar();
 	}
 
 	var statusTimer = null;
@@ -6551,13 +6595,26 @@
 			if (event.key === "Escape") {
 				setFilter("");
 				els.filterInput.blur();
+				if (document.fullscreenElement) {
+					setFsSearchOpen(false);
+				}
 			}
 		}
 	);
 	els.filterClear.addEventListener("click", function () {
 		setFilter("");
-		els.filterInput.focus();
+		if (document.fullscreenElement) {
+			setFsSearchOpen(false);
+		} else {
+			els.filterInput.focus();
+		}
 	});
+	els.fsSearchBtn.addEventListener("click", function () {
+		setFsSearchOpen(
+			!document.body.classList.contains("fs-search-open")
+		);
+	});
+	els.fsExitBtn.addEventListener("click", toggleFullscreen);
 	els.themeBtn.addEventListener("click", openThemePicker);
 	els.themeClose.addEventListener("click", closeThemePicker);
 	els.themeModal.addEventListener("click", function (event) {
@@ -6826,7 +6883,10 @@
 	});
 
 	els.topFullscreen.addEventListener("click", toggleFullscreen);
-	document.addEventListener("fullscreenchange", renderFullscreenButton);
+	document.addEventListener("fullscreenchange", function () {
+		renderFullscreenButton();
+		syncFsBar();
+	});
 	renderFullscreenButton();
 
 	els.topTerminal.addEventListener("click", openTerminal);

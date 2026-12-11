@@ -3,7 +3,7 @@
 // Minimal service worker for MacSide's Add to Home Screen shortcut.
 // Only the static shell is cached. API calls always go to the local server so
 // status, auth, and actions stay live.
-var CACHE = "macside-shell-v4";
+var CACHE = "macside-shell-v5";
 var SHELL = [
   "/",
   "/panel.html",

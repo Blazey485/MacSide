@@ -762,10 +762,71 @@
     box-shadow: 0 6px 18px -8px var(--accent);
   }
 
-  /* The top-bar button toggles fullscreen, so the navbar is not needed there. */
+  /* Fullscreen (only via the top-bar fullscreen button): the brand bar
+     and the bottom navbar disappear, and search collapses to an icon at
+     the bottom (.fs-bar) which opens the searchbar as a bottom strip. */
+  html:fullscreen .top,
   html:fullscreen .bottom-nav,
+  html:-webkit-full-screen .top,
   html:-webkit-full-screen .bottom-nav {
     display: none;
+  }
+
+  html:fullscreen .filterbar,
+  html:-webkit-full-screen .filterbar {
+    display: none;
+  }
+
+  html:fullscreen body.fs-search-open .filterbar,
+  html:-webkit-full-screen body.fs-search-open .filterbar {
+    display: flex;
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 30;
+    padding: 10px var(--pad-r) calc(10px + env(safe-area-inset-bottom, 0px)) var(--pad-l);
+    border-top: 1px solid var(--line-soft);
+    background: var(--bg);
+  }
+
+  html:fullscreen main,
+  html:-webkit-full-screen main {
+    padding-bottom: calc(84px + env(safe-area-inset-bottom, 0px));
+  }
+
+  .fs-bar {
+    position: fixed;
+    right: max(16px, env(safe-area-inset-right, 0px));
+    bottom: calc(16px + env(safe-area-inset-bottom, 0px));
+    z-index: 30;
+    display: none;
+    gap: 10px;
+  }
+
+  html:fullscreen .fs-bar,
+  html:-webkit-full-screen .fs-bar {
+    display: flex;
+  }
+
+  .fs-btn {
+    width: 56px;
+    height: 56px;
+    border: 1px solid var(--line-strong);
+    border-radius: 999px;
+    background: var(--surface);
+    color: var(--text);
+    display: grid;
+    place-items: center;
+    font-size: 1.375rem;
+    line-height: 1;
+    cursor: pointer;
+    touch-action: manipulation;
+    box-shadow: 0 10px 24px -12px #000;
+  }
+
+  .fs-btn:active {
+    transform: scale(.95);
   }
 
   /* Pinned above the scrolling grid by the flex layout; the solid

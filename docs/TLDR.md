@@ -172,8 +172,9 @@ the same tab.
   Customize view, Theme, Arrange, Your apps, and Your scripts. **Settings** holds
   the rare buttons (refresh scripts, audio outputs, clipboard, eject disks, and
   friends), which stay out of the section grids until you turn on **Show all
-  buttons**. The **⛶** button in the top bar toggles fullscreen; the navbar hides
-  there and the same button takes you back.
+  buttons**. The **⛶** button in the top bar toggles fullscreen: the MacSide bar
+  and navbar hide, search becomes a 🔍 icon at the bottom right, and the ⛶ down
+  there takes you back.
 - **More → Customize view** is per phone. Choose **Only pinned + status** to see
   pinned buttons in a 3-column grid and live Mac status, using the whole screen in
   landscape. Toggle pinned buttons or status chips separately, switch **Compact
