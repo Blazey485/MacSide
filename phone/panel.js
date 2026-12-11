@@ -110,7 +110,7 @@
 		icon: "🏠"
 	};
 	var MENU_PAGES = [
-		{ id: "@scenes", label: "Scenes", icon: "\u2728" },
+		{ id: "@scenes", label: "Set Mode", icon: "\u2728" },
 		{ id: "@sound", label: "Sound", icon: "🔊" },
 		{ id: "@find", label: "Find", icon: "🔔" },
 		{ id: "@system", label: "System", icon: "🖥️" },
@@ -3188,7 +3188,7 @@
 
 		var links = makeNode("div", "clip-actions");
 		links.appendChild(
-			pageButton("\u2728 Scenes", "ghost", function () {
+			pageButton("\u2728 Set Mode", "ghost", function () {
 				selectPage("@scenes");
 			})
 		);
@@ -3433,7 +3433,7 @@
 		els.grid.appendChild(
 			pageHero(
 				"One tap",
-				"Scenes",
+				"Set Mode",
 				"A scene chains buttons already on this Mac into one tap. Every step is checked on the Mac, so the phone cannot send arbitrary commands.",
 				[
 					pageButton(

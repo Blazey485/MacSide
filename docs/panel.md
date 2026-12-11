@@ -28,7 +28,7 @@ layout, the groups, and every built-in button.
 ## The bottom bar
 
 A bottom navbar is the primary navigation. It has five items:
-**Home · Scenes · Backup · More · Settings**.
+**Home · Set Mode · Backup · More · Settings**.
 
 - **Home** is the main screen: the search bar and your pinned buttons as big
   tiles. Use **Hide pinned** here, or open **Customize view** from More, to
@@ -39,7 +39,7 @@ A bottom navbar is the primary navigation. It has five items:
   **Shut down**, and **Empty trash**, which sit apart from the everyday
   groups and still ask you to confirm. Each section is its own tile grid.
 
-- **Scenes** and **Backup** open those pages directly.
+- **Set Mode** and **Backup** open those pages directly.
 
 - **More** lists the other panels (Sound, Find, System, Clips, Stats,
   History) plus tools: Guide, Customize view, Theme, Arrange buttons, Your
