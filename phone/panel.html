@@ -52,7 +52,7 @@
 		/>
 		<link
 			rel="stylesheet"
-			href="/panel.css?v=15"
+			href="/panel.css?v=16"
 		/>
 	</head>
 	<body>
@@ -92,66 +92,7 @@
 						>
 							&gt;_
 						</button>
-						<button
-							id="topMenuBtn"
-							class="icon-btn"
-							type="button"
-							title="Menu"
-							aria-label="Menu"
-							aria-haspopup="menu"
-							aria-expanded="false"
-							aria-controls="topMenu"
-						>
-							&#9776;
-						</button>
 					</div>
-					<nav
-						id="topMenu"
-						class="top-menu"
-						aria-label="Main navigation"
-						hidden
-					>
-						<button
-							class="top-menu-item"
-							type="button"
-							data-nav="home"
-						>
-							<span class="top-menu-icon" aria-hidden="true">&#127968;</span>
-							<span>Home</span>
-						</button>
-						<button
-							class="top-menu-item"
-							type="button"
-							data-nav="scenes"
-						>
-							<span class="top-menu-icon" aria-hidden="true">&#10024;</span>
-							<span>Set Mode</span>
-						</button>
-						<button
-							class="top-menu-item"
-							type="button"
-							data-nav="settings"
-						>
-							<span class="top-menu-icon" aria-hidden="true">&#9881;</span>
-							<span>Settings</span>
-						</button>
-						<button
-							class="top-menu-item"
-							type="button"
-							data-nav="more"
-						>
-							<span class="top-menu-icon" aria-hidden="true">&#9671;</span>
-							<span>More</span>
-						</button>
-						<button
-							class="top-menu-item"
-							type="button"
-							data-nav="backup"
-						>
-							<span class="top-menu-icon" aria-hidden="true">&#128190;</span>
-							<span>Backup</span>
-						</button>
-					</nav>
 				</header>
 				<div
 					id="quick"
@@ -337,6 +278,19 @@
 						<span aria-hidden="true">&#128269;</span>
 					</button>
 					<button
+						id="fsMenuBtn"
+						class="fs-btn"
+						type="button"
+						title="Menu"
+						aria-label="Menu"
+						aria-haspopup="menu"
+						aria-expanded="false"
+						aria-controls="topMenu"
+						hidden
+					>
+						<span aria-hidden="true">&#9776;</span>
+					</button>
+					<button
 						id="fsExitBtn"
 						class="fs-btn"
 						type="button"
@@ -346,6 +300,53 @@
 					>
 						<span aria-hidden="true">&#9974;</span>
 					</button>
+					<nav
+						id="topMenu"
+						class="top-menu"
+						aria-label="Main navigation"
+						hidden
+					>
+						<button
+							class="top-menu-item"
+							type="button"
+							data-nav="home"
+						>
+							<span class="top-menu-icon" aria-hidden="true">&#127968;</span>
+							<span>Home</span>
+						</button>
+						<button
+							class="top-menu-item"
+							type="button"
+							data-nav="scenes"
+						>
+							<span class="top-menu-icon" aria-hidden="true">&#10024;</span>
+							<span>Set Mode</span>
+						</button>
+						<button
+							class="top-menu-item"
+							type="button"
+							data-nav="settings"
+						>
+							<span class="top-menu-icon" aria-hidden="true">&#9881;</span>
+							<span>Settings</span>
+						</button>
+						<button
+							class="top-menu-item"
+							type="button"
+							data-nav="more"
+						>
+							<span class="top-menu-icon" aria-hidden="true">&#9671;</span>
+							<span>More</span>
+						</button>
+						<button
+							class="top-menu-item"
+							type="button"
+							data-nav="backup"
+						>
+							<span class="top-menu-icon" aria-hidden="true">&#128190;</span>
+							<span>Backup</span>
+						</button>
+					</nav>
 				</div>
 			</div>
 		</div>
@@ -1368,6 +1369,6 @@
 			</div>
 		</div>
 
-		<script src="/panel.js?v=15"></script>
+		<script src="/panel.js?v=16"></script>
 	</body>
 </html>

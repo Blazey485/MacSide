@@ -462,19 +462,17 @@
 		els.topTerminal.setAttribute("aria-label", "Run in Terminal");
 	}
 
-	// Fullscreen extras: search becomes a bottom icon button (plus an
-	// exit button, since the top bar is hidden). Only shown while
-	// actually fullscreen, and search only on action surfaces.
+	// Fullscreen extras: search, menu and exit become bottom icon
+	// buttons (the top bar and bottom navbar are hidden). Only shown
+	// while actually fullscreen; search only on action surfaces.
 	function syncFsBar() {
 		var fs = isFullscreen();
 		// JS mirror of :fullscreen, so WebKit needs no pseudo-class luck.
 		document.documentElement.classList.toggle("fs-on", fs);
-		if (fs) {
-			// The whole top bar (menu included) hides in fullscreen.
-			setTopMenuOpen(false);
-		}
 		if (!fs) {
 			document.body.classList.remove("fs-search-open");
+			// The fs menu button is gone outside fullscreen; close it.
+			setTopMenuOpen(false);
 		}
 		var onActionSurface =
 			state.group === "@home" || !isSpecialPage(state.group);
@@ -488,9 +486,12 @@
 			onActionSurface &&
 			!state.view.minimal
 		);
+		els.fsMenuBtn.hidden = !fs;
 		els.fsExitBtn.hidden = !fs;
 		els.fsBar.hidden =
-			els.fsSearchBtn.hidden && els.fsExitBtn.hidden;
+			els.fsSearchBtn.hidden &&
+			els.fsMenuBtn.hidden &&
+			els.fsExitBtn.hidden;
 		els.fsSearchBtn.setAttribute(
 			"aria-expanded",
 			document.body.classList.contains("fs-search-open")
@@ -500,6 +501,9 @@
 	}
 
 	function setFsSearchOpen(open) {
+		if (open) {
+			setTopMenuOpen(false);
+		}
 		document.body.classList.toggle("fs-search-open", !!open);
 		els.fsSearchBtn.setAttribute(
 			"aria-expanded",
@@ -845,11 +849,11 @@
 	}
 
 	function setTopMenuOpen(open) {
-		if (!els.topMenuBtn || !els.topMenu) {
+		if (!els.fsMenuBtn || !els.topMenu) {
 			return;
 		}
 		els.topMenu.hidden = !open;
-		els.topMenuBtn.setAttribute(
+		els.fsMenuBtn.setAttribute(
 			"aria-expanded",
 			open ? "true" : "false"
 		);
@@ -1286,7 +1290,7 @@
 		themeClose: $("#themeClose"),
 		topFullscreen: $("#topFullscreen"),
 		topTerminal: $("#topTerminal"),
-		topMenuBtn: $("#topMenuBtn"),
+		fsMenuBtn: $("#fsMenuBtn"),
 		topMenu: $("#topMenu"),
 		lockError: $("#lockError"),
 		lockIntro: $("#lockIntro"),
@@ -6625,7 +6629,7 @@
 		}
 		goToNavSection(button.getAttribute("data-nav"));
 	});
-	els.topMenuBtn.addEventListener("click", function () {
+	els.fsMenuBtn.addEventListener("click", function () {
 		setTopMenuOpen(els.topMenu.hidden);
 	});
 	els.topMenu.addEventListener("click", function (event) {
@@ -6640,7 +6644,7 @@
 		if (
 			els.topMenu &&
 			!els.topMenu.hidden &&
-			!event.target.closest(".top")
+			!event.target.closest("#fsBar")
 		) {
 			setTopMenuOpen(false);
 		}
@@ -6652,7 +6656,7 @@
 			!els.topMenu.hidden
 		) {
 			setTopMenuOpen(false);
-			els.topMenuBtn.focus();
+			els.fsMenuBtn.focus();
 		}
 	});
 	els.viewMinimal.addEventListener("click", function () {
