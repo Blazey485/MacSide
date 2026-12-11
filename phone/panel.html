@@ -52,7 +52,7 @@
 		/>
 		<link
 			rel="stylesheet"
-			href="/panel.css"
+			href="/panel.css?v=19"
 		/>
 	</head>
 	<body>
@@ -70,32 +70,29 @@
 							aria-hidden="true"
 						/>
 						<span class="brand-name">MacSide</span>
-						<span
-							id="conn"
-							class="dot"
-							title="Connection status"
-						></span>
 					</div>
-					<button
-						id="topFullscreen"
-						class="icon-btn"
-						type="button"
-						title="Fullscreen"
-						aria-label="Fullscreen"
-						hidden
-					>
-						&#9974;
-					</button>
-					<button
-						id="topTerminal"
-						class="icon-btn"
-						type="button"
-						title="Run in Terminal"
-						aria-label="Run in Terminal"
-						hidden
-					>
-						&gt;_
-					</button>
+					<div class="header-actions">
+						<button
+							id="topFullscreen"
+							class="icon-btn"
+							type="button"
+							title="Fullscreen"
+							aria-label="Fullscreen"
+							hidden
+						>
+							&#9974;
+						</button>
+						<button
+							id="topTerminal"
+							class="icon-btn"
+							type="button"
+							title="Run in Terminal"
+							aria-label="Run in Terminal"
+							hidden
+						>
+							&gt;_
+						</button>
+					</div>
 				</header>
 				<div
 					id="quick"
@@ -132,18 +129,6 @@
 						<span id="volText">Vol &mdash;</span>
 					</span>
 					<span
-						id="chipMute"
-						class="status-chip"
-					>
-						<span
-							class="chip-icon"
-							aria-hidden="true"
-						>
-							&#128263;
-						</span>
-						<span id="muteText">Sound &mdash;</span>
-					</span>
-					<span
 						id="chipBattery"
 						class="status-chip"
 					>
@@ -155,6 +140,71 @@
 						</span>
 						<span id="batteryText">Battery &mdash;</span>
 					</span>
+					<span
+						id="chipNow"
+						class="status-chip"
+						hidden
+					>
+						<span
+							class="chip-icon"
+							aria-hidden="true"
+						>
+							&#127925;
+						</span>
+						<span id="nowText">Nothing playing</span>
+					</span>
+					<span
+						id="chipOutput"
+						class="status-chip"
+						hidden
+					>
+						<span
+							class="chip-icon"
+							aria-hidden="true"
+						>
+							&#127911;
+						</span>
+						<span id="outputText">Output &mdash;</span>
+					</span>
+					<span
+						id="chipAccess"
+						class="status-chip"
+						hidden
+					>
+						<span
+							class="chip-icon"
+							aria-hidden="true"
+						>
+							&#128737;
+						</span>
+						<span id="accessText">Access &mdash;</span>
+					</span>
+					<span
+						id="chipTerminal"
+						class="status-chip"
+						hidden
+					>
+						<span
+							class="chip-icon"
+							aria-hidden="true"
+						>
+							&gt;_
+						</span>
+						<span id="terminalText">Terminal &mdash;</span>
+					</span>
+					<span
+						id="chipTransfer"
+						class="status-chip"
+						hidden
+					>
+						<span
+							class="chip-icon"
+							aria-hidden="true"
+						>
+							&#11015;
+						</span>
+						<span id="transferText">No file waiting</span>
+					</span>
 				</div>
 			</div>
 			<div class="deck-stage">
@@ -162,14 +212,7 @@
 					id="tabs"
 					class="tabs"
 					role="tablist"
-					aria-label="Action groups"
-				></nav>
-				<nav
-					id="subtabs"
-					class="tabs subtabs"
-					role="tablist"
-					aria-label="Sub groups"
-					hidden
+					aria-label="Button sections"
 				></nav>
 				<div
 					id="filterbar"
@@ -184,8 +227,8 @@
 						autocorrect="off"
 						spellcheck="false"
 						enterkeyhint="search"
-						placeholder="Filter buttons"
-						aria-label="Filter buttons"
+						placeholder="Search buttons"
+						aria-label="Search buttons"
 					/>
 					<span
 						id="filterCount"
@@ -232,14 +275,6 @@
 						class="status-time"
 					></span>
 				</footer>
-				<footer class="credit-footer">
-					<span>
-						Copyright © 2026 Blazey485 · Created by @Blazey485 · AI-assisted development · Discord: blaz3y__
-					</span>
-					<span>
-						MIT License · No cloud, no tracking, no phone app · Trusted LAN only
-					</span>
-				</footer>
 				<nav
 					id="bottomNav"
 					class="bottom-nav"
@@ -257,16 +292,25 @@
 					<button
 						class="nav-btn"
 						type="button"
-						data-nav="buttons"
-						aria-label="Actions"
+						data-nav="scenes"
+						aria-label="Set Mode"
 					>
-						<span class="nav-icon" aria-hidden="true">&#9638;</span>
-						<span class="nav-label">Actions</span>
+						<span class="nav-icon" aria-hidden="true">&#10024;</span>
+						<span class="nav-label">Set Mode</span>
 					</button>
 					<button
 						class="nav-btn"
 						type="button"
-						data-nav="pages"
+						data-nav="settings"
+						aria-label="Settings"
+					>
+						<span class="nav-icon" aria-hidden="true">&#9881;</span>
+						<span class="nav-label">Settings</span>
+					</button>
+					<button
+						class="nav-btn"
+						type="button"
+						data-nav="more"
 						aria-label="More"
 					>
 						<span class="nav-icon" aria-hidden="true">&#9671;</span>
@@ -275,33 +319,100 @@
 					<button
 						class="nav-btn"
 						type="button"
-						data-nav="guide"
-						aria-label="Help"
+						data-nav="backup"
+						aria-label="Backup"
 					>
-						<span class="nav-icon" aria-hidden="true">&#10067;</span>
-						<span class="nav-label">Help</span>
-					</button>
-					<button
-						class="nav-btn"
-						type="button"
-						data-nav="menu"
-						aria-label="Settings"
-					>
-						<span class="nav-icon" aria-hidden="true">&#9881;</span>
-						<span class="nav-label">Settings</span>
+						<span class="nav-icon" aria-hidden="true">&#128190;</span>
+						<span class="nav-label">Backup</span>
 					</button>
 				</nav>
-				<button
-					id="appsFab"
-					class="apps-fab"
-					type="button"
-					title="Add more apps or websites"
-					aria-label="Add more apps or websites"
+				<div
+					id="fsBar"
+					class="fs-bar"
 					hidden
 				>
-					<span class="apps-fab-icon" aria-hidden="true">&#10133;</span>
-					<span>Add more apps</span>
-				</button>
+					<button
+						id="fsSearchBtn"
+						class="fs-btn"
+						type="button"
+						title="Search buttons"
+						aria-label="Search buttons"
+						aria-expanded="false"
+						hidden
+					>
+						<span aria-hidden="true">&#128269;</span>
+					</button>
+					<button
+						id="fsMenuBtn"
+						class="fs-btn"
+						type="button"
+						title="Menu"
+						aria-label="Menu"
+						aria-haspopup="menu"
+						aria-expanded="false"
+						aria-controls="topMenu"
+						hidden
+					>
+						<span aria-hidden="true">&#9776;</span>
+					</button>
+					<button
+						id="fsExitBtn"
+						class="fs-btn"
+						type="button"
+						title="Exit fullscreen"
+						aria-label="Exit fullscreen"
+						hidden
+					>
+						<span aria-hidden="true">&#9974;</span>
+					</button>
+					<nav
+						id="topMenu"
+						class="top-menu"
+						aria-label="Main navigation"
+						hidden
+					>
+						<button
+							class="top-menu-item"
+							type="button"
+							data-nav="home"
+						>
+							<span class="top-menu-icon" aria-hidden="true">&#127968;</span>
+							<span>Home</span>
+						</button>
+						<button
+							class="top-menu-item"
+							type="button"
+							data-nav="scenes"
+						>
+							<span class="top-menu-icon" aria-hidden="true">&#10024;</span>
+							<span>Set Mode</span>
+						</button>
+						<button
+							class="top-menu-item"
+							type="button"
+							data-nav="settings"
+						>
+							<span class="top-menu-icon" aria-hidden="true">&#9881;</span>
+							<span>Settings</span>
+						</button>
+						<button
+							class="top-menu-item"
+							type="button"
+							data-nav="more"
+						>
+							<span class="top-menu-icon" aria-hidden="true">&#9671;</span>
+							<span>More</span>
+						</button>
+						<button
+							class="top-menu-item"
+							type="button"
+							data-nav="backup"
+						>
+							<span class="top-menu-icon" aria-hidden="true">&#128190;</span>
+							<span>Backup</span>
+						</button>
+					</nav>
+				</div>
 			</div>
 		</div>
 
@@ -906,8 +1017,7 @@
 					class="apps-msg"
 				>
 					Use the arrows to reorder. Pin puts a button in
-					the quick bar at the top; Hide removes it from the
-					tabs.
+					Pinned on Home; Hide removes it everywhere.
 				</p>
 				<div
 					id="layoutList"
@@ -973,6 +1083,14 @@
 					>
 						Show status chips
 					</button>
+					<button
+						id="viewDensity"
+						class="btn ghost"
+						type="button"
+						aria-pressed="false"
+					>
+						Compact density
+					</button>
 				</div>
 				<h3>Button groups</h3>
 				<div
@@ -989,6 +1107,117 @@
 				<div class="sheet-actions">
 					<button
 						id="viewClose"
+						class="btn primary"
+						type="button"
+					>
+						Done
+					</button>
+				</div>
+			</div>
+		</div>
+
+		<div
+			id="chipsModal"
+			class="modal"
+			hidden
+		>
+			<div
+				class="sheet"
+				role="dialog"
+				aria-modal="true"
+				aria-labelledby="chipsTitle"
+			>
+				<h2 id="chipsTitle">Status chips</h2>
+				<p class="apps-msg">
+					Choose what shows in the status strip under the MacSide name. Tap a chip to add or remove it. Saved on this phone only.
+				</p>
+				<div
+					id="chipsList"
+					class="view-list"
+				></div>
+				<div class="sheet-actions">
+					<button
+						id="chipsClose"
+						class="btn primary"
+						type="button"
+					>
+						Done
+					</button>
+				</div>
+			</div>
+		</div>
+
+		<div
+			id="brightnessModal"
+			class="modal"
+			hidden
+		>
+			<div
+				class="sheet"
+				role="dialog"
+				aria-modal="true"
+				aria-labelledby="brightnessTitle"
+			>
+				<h2 id="brightnessTitle">Brightness</h2>
+				<p class="apps-msg">
+					Pick a preset, or drag the slider. This sends the
+					brightness keys, so it steps like F14/F15.
+				</p>
+				<div class="brightness-presets">
+					<button
+						type="button"
+						class="btn ghost brightness-preset"
+						data-brightness="0"
+					>
+						0%
+					</button>
+					<button
+						type="button"
+						class="btn ghost brightness-preset"
+						data-brightness="25"
+					>
+						25%
+					</button>
+					<button
+						type="button"
+						class="btn ghost brightness-preset"
+						data-brightness="50"
+					>
+						50%
+					</button>
+					<button
+						type="button"
+						class="btn ghost brightness-preset"
+						data-brightness="75"
+					>
+						75%
+					</button>
+					<button
+						type="button"
+						class="btn ghost brightness-preset"
+						data-brightness="100"
+					>
+						100%
+					</button>
+				</div>
+				<input
+					id="brightnessRange"
+					class="brightness-range"
+					type="range"
+					min="0"
+					max="100"
+					step="1"
+					value="50"
+					aria-label="Brightness percent"
+				/>
+				<output
+					id="brightnessValue"
+					class="brightness-value"
+					>50%</output
+				>
+				<div class="sheet-actions">
+					<button
+						id="brightnessClose"
 						class="btn primary"
 						type="button"
 					>
@@ -1049,42 +1278,6 @@
 				<div class="sheet-actions">
 					<button
 						id="outputPickerClose"
-						class="btn primary"
-						type="button"
-					>
-						Done
-					</button>
-				</div>
-			</div>
-		</div>
-
-		<div
-			id="pagesModal"
-			class="modal"
-			hidden
-		>
-			<div
-				class="sheet"
-				role="dialog"
-				aria-modal="true"
-				aria-labelledby="pagesTitle"
-			>
-				<h2 id="pagesTitle">More</h2>
-				<p class="apps-msg">
-					Scenes and Backup stay up front. Everything else is one tap away.
-				</p>
-				<div
-					id="pagesQuick"
-					class="page-picks"
-				></div>
-				<h3>All panels</h3>
-				<div
-					id="pagesMore"
-					class="menu-list"
-				></div>
-				<div class="sheet-actions">
-					<button
-						id="pagesClose"
 						class="btn primary"
 						type="button"
 					>
@@ -1206,6 +1399,13 @@
 						&#10133; Add or remove apps
 					</button>
 					<button
+						id="menuChips"
+						class="btn ghost"
+						type="button"
+					>
+						&#9679; Status chips
+					</button>
+					<button
 						id="menuScripts"
 						class="btn ghost"
 						type="button"
@@ -1261,9 +1461,17 @@
 						Done
 					</button>
 				</div>
+				<p class="settings-credit">
+					<span>
+						Copyright © 2026 Blazey485 · Created by @Blazey485 · AI-assisted development · Discord: blaz3y__
+					</span>
+					<span>
+						MIT License · No cloud, no tracking, no phone app · Trusted LAN only
+					</span>
+				</p>
 			</div>
 		</div>
 
-		<script src="/panel.js"></script>
+		<script src="/panel.js?v=19"></script>
 	</body>
 </html>

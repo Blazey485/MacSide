@@ -3196,7 +3196,7 @@ def stage_transfer(name, file_bytes, kind="file"):
 
 
 def _read_status():
-    """Read volume and battery from the Mac. Runs at most once per TTL."""
+    """Read volume, battery and lock state. Runs at most once per TTL."""
     volume = None
     muted = None
     audio = short_output(
@@ -3227,6 +3227,16 @@ def _read_status():
             or "ac power" in lowered
         )
 
+    # IOConsoleLocked on the Root object is an explicit Yes/No (unlike
+    # CGSSessionScreenIsLocked, which is simply absent when unlocked), so
+    # a failed read stays None instead of being guessed as unlocked.
+    locked = None
+    console = short_output(["/usr/sbin/ioreg", "-n", "Root", "-d1"])
+    if console:
+        match = re.search(r'"IOConsoleLocked"\s*=\s*(Yes|No)\b', console)
+        if match:
+            locked = match.group(1) == "Yes"
+
     data = {
         "ok": True,
         "reachable": True,
@@ -3234,6 +3244,10 @@ def _read_status():
         "muted": muted,
         "battery": battery,
         "charging": charging,
+        "locked": locked,
+        # For the optional Audio output status chip (and tile subtitle).
+        # Empty string when SwitchAudioSource is unavailable.
+        "audio_output": audio_output_current_name(),
     }
     return data
 
@@ -4723,9 +4737,24 @@ class MacSideHandler(BaseHTTPRequestHandler):
             return
 
         if path == "/status":
-            if not self._require_auth():
+            level = self._auth_level()
+            if not level:
                 return
-            self._send_json(200, system_status())
+            # The phone polls this every 3 s; reporting the caller's
+            # current permission here lets it notice a promote/demote/
+            # revoke made on the Mac and re-apply its role immediately,
+            # instead of keeping stale UI until the page is refreshed.
+            data = system_status()
+            data["role"] = level
+            data["device_status"] = getattr(self, "_device_status", None) or (
+                "admin"
+                if level == "admin"
+                else "spectate"
+                if level == "spectate"
+                else "trusted"
+            )
+            data["terminal"] = bool(self.server.allow_terminal)
+            self._send_json(200, data)
             return
 
         if path == "/now-playing":

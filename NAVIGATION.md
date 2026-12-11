@@ -95,9 +95,9 @@ Everything served to the phone browser lives here. The server reads these files 
 
 | File | What it does |
 |---|---|
-| [`phone/panel.html`](phone/panel.html) | 📱 Phone panel markup: the big buttons, groups, and pages served to the phone browser. |
-| [`phone/panel.css`](phone/panel.css) | 🎨 Phone panel styles, including all the themes (Dark, OLED, Nord, Dracula, and friends). |
-| [`phone/panel.js`](phone/panel.js) | 🖱️ Phone panel behaviour: button actions, view options, and building the encrypted auth header before every request. |
+| [`phone/panel.html`](phone/panel.html) | 📱 Phone panel markup: pinned favorites on Home, one section (tab + tile grid) per button group — dangerous actions in their own **Admin** section — promoted search, and the bottom nav (Home / Set Mode / Settings / More / Backup). |
+| [`phone/panel.css`](phone/panel.css) | 🎨 Phone panel styles, including all 14 themes (Dark, OLED, Nord, Dracula, and friends) and the Comfortable/Compact density tokens. |
+| [`phone/panel.js`](phone/panel.js) | 🖱️ Phone panel behaviour: section tabs and group pages, search, live tile-state subtitles, view/density options, and building the encrypted auth header before every request. |
 | [`phone/sw.js`](phone/sw.js) | 📲 Minimal service worker for the Add-to-Home-Screen shortcut. Caches only the static shell — API calls always go to the live server. |
 | [`phone/manifest.webmanifest`](phone/manifest.webmanifest) | 🏠 PWA manifest (name, icons, start URL) so the panel installs nicely as a home-screen shortcut. |
 | [`phone/logo-192.png`](phone/logo-192.png) | 🔹 The 192px icon actually served to the phone panel and PWA manifest. |

@@ -13,11 +13,37 @@
 	var THEME_KEY = "macside.theme";
 	var SHOW_ALL_KEY = "macside.showAll";
 	var VIEW_KEY = "macside.view";
+	var DENSITY_KEY = "macside.density";
 	var DEFAULT_VIEW = {
 		minimal: false,
 		quick: true,
 		status: true,
 		hiddenGroups: []
+	};
+	var CHIPS_KEY = "macside.chips";
+	// Premade status-strip chips. The first three ship enabled; the
+	// rest are opt-in. All are fed by the existing /status poll plus
+	// /now-playing, so enabling one costs no extra polling.
+	var DEFAULT_CHIPS = ["reach", "vol", "battery"];
+	var CHIP_CATALOG = [
+		{ id: "reach", label: "Mac state", detail: "Locked / Unlocked / Offline" },
+		{ id: "vol", label: "Volume", detail: "Volume % or Muted" },
+		{ id: "battery", label: "Battery", detail: "Charge % and charging" },
+		{ id: "now", label: "Now playing", detail: "Current track" },
+		{ id: "output", label: "Audio output", detail: "Current output device" },
+		{ id: "access", label: "My access", detail: "Master / Trusted / Spectate" },
+		{ id: "terminal", label: "Terminal", detail: "Run in Terminal on/off" },
+		{ id: "transfer", label: "File from Mac", detail: "Waiting file name" }
+	];
+	var CHIP_DOM = {
+		reach: "chipReach",
+		vol: "chipVol",
+		battery: "chipBattery",
+		now: "chipNow",
+		output: "chipOutput",
+		access: "chipAccess",
+		terminal: "chipTerminal",
+		transfer: "chipTransfer"
 	};
 	var THEMES = [
 		"standard",
@@ -78,7 +104,7 @@
 		violet: { bg: "#0e0a1f", accent: "#a78bfa", soft: "#322a5e" },
 		dracula: { bg: "#23242f", accent: "#ff79c6", soft: "#44475a" },
 		nord: { bg: "#2e3440", accent: "#88c0d0", soft: "#434c5e" },
-		solarized: { bg: "#002b36", accent: "#268bd2", soft: "#0e4a5a" },
+		solarized: { bg: "#002b36", accent: "#6bb0e0", soft: "#0e4a5a" },
 		gruvbox: { bg: "#282828", accent: "#fabd2f", soft: "#504945" },
 		catppuccin: { bg: "#1e1e2e", accent: "#cba6f7", soft: "#45475a" },
 		tokyonight: { bg: "#1a1b26", accent: "#7aa2f7", soft: "#363a52" },
@@ -109,7 +135,7 @@
 		icon: "🏠"
 	};
 	var MENU_PAGES = [
-		{ id: "@scenes", label: "Scenes", icon: "\u2728" },
+		{ id: "@scenes", label: "Set Mode", icon: "\u2728" },
 		{ id: "@sound", label: "Sound", icon: "🔊" },
 		{ id: "@find", label: "Find", icon: "🔔" },
 		{ id: "@system", label: "System", icon: "🖥️" },
@@ -118,7 +144,19 @@
 		{ id: "@backup", label: "Backup", icon: "💾" },
 		{ id: "@history", label: "History", icon: "🕒" }
 	];
-	var SPECIAL_PAGES = [HOME_PAGE].concat(MENU_PAGES);
+	var MORE_PAGE = {
+		id: "@more",
+		label: "More",
+		icon: "⋄"
+	};
+	var RECEIVE_PAGE = {
+		id: "@receive",
+		label: "Receive from Mac",
+		icon: "⬇"
+	};
+	var SPECIAL_PAGES = [HOME_PAGE, MORE_PAGE, RECEIVE_PAGE].concat(
+		MENU_PAGES
+	);
 	var MENU_ACTIONS = [
 		"reload_scripts",
 		"settings",
@@ -138,6 +176,10 @@
 		"restart",
 		"shutdown"
 	];
+	// Dangerous actions live in their own Admin group at the bottom of
+	// Home, away from the everyday groups. They still go through the
+	// server-driven confirm dialog in runAction.
+	var DANGER_ACTIONS = ["restart", "shutdown", "empty_trash"];
 	var DEFAULT_PINNED = [
 		"lock",
 		"wifi_toggle",
@@ -194,6 +236,10 @@
 			status: true,
 			hiddenGroups: []
 		},
+		chips: DEFAULT_CHIPS.slice(),
+		density: "comfortable",
+		brightnessLevel: 50,
+		brightnessSteps: null,
 		shotUrl: "",
 		statusBusy: false,
 		busy: false,
@@ -331,8 +377,40 @@
 		setStatus("ok", "Theme: " + (THEME_LABELS[name] || name));
 	}
 
+	function applyDensity() {
+		if (state.density === "compact") {
+			document.documentElement.setAttribute(
+				"data-density",
+				"compact"
+			);
+		} else {
+			document.documentElement.removeAttribute("data-density");
+		}
+	}
+
+	function toggleDensity() {
+		state.density =
+			state.density === "compact" ? "comfortable" : "compact";
+		try {
+			localStorage.setItem(DENSITY_KEY, state.density);
+		} catch (err) {}
+		applyDensity();
+		renderView();
+	}
+
 	function isMenuAction(name) {
 		return MENU_ACTIONS.indexOf(name) >= 0;
+	}
+
+	function isDangerAction(name) {
+		return DANGER_ACTIONS.indexOf(name) >= 0;
+	}
+
+	// The two brightness step actions are replaced in the grid by one
+	// Brightness tile (presets + slider sheet); they stay runnable from
+	// Arrange/search-excluded layouts only via that sheet.
+	function isBrightnessStep(name) {
+		return name === "brightness_up" || name === "brightness_down";
 	}
 
 	function toggleShowAll() {
@@ -343,23 +421,36 @@
 				state.showAll ? "1" : "0"
 			);
 		} catch (err) {}
-		renderTabs();
+		renderNav();
 		renderGrid();
 		renderMenu();
 	}
 
+	function isFullscreen() {
+		return !!(
+			document.fullscreenElement ||
+			document.webkitFullscreenElement
+		);
+	}
+
 	function renderFullscreenButton() {
-		els.topFullscreen.hidden =
-			!document.documentElement.requestFullscreen;
-		els.topFullscreen.textContent = document.fullscreenElement
+		var root = document.documentElement;
+		els.topFullscreen.hidden = !(
+			root.requestFullscreen || root.webkitRequestFullscreen
+		);
+		els.topFullscreen.textContent = isFullscreen()
 			? "\u2922"
 			: "\u26f6";
-		els.topFullscreen.title = document.fullscreenElement
+		els.topFullscreen.title = isFullscreen()
 			? "Exit fullscreen"
 			: "Fullscreen";
 		els.topFullscreen.setAttribute(
 			"aria-label",
 			els.topFullscreen.title
+		);
+		els.topFullscreen.setAttribute(
+			"aria-pressed",
+			isFullscreen() ? "true" : "false"
 		);
 	}
 
@@ -397,18 +488,80 @@
 		els.topTerminal.setAttribute("aria-label", "Run in Terminal");
 	}
 
+	// Fullscreen extras: search, menu and exit become bottom icon
+	// buttons (the top bar and bottom navbar are hidden). Only shown
+	// while actually fullscreen; search only on action surfaces.
+	function syncFsBar() {
+		var fs = isFullscreen();
+		// JS mirror of :fullscreen, so WebKit needs no pseudo-class luck.
+		document.documentElement.classList.toggle("fs-on", fs);
+		if (!fs) {
+			document.body.classList.remove("fs-search-open");
+			// The fs menu button is gone outside fullscreen; close it.
+			setTopMenuOpen(false);
+		}
+		var onActionSurface =
+			state.group === "@home" || !isSpecialPage(state.group);
+		if (!onActionSurface || state.view.minimal) {
+			// The strip cannot show here (filterbar is hidden), so do
+			// not leave fs-search-open stale behind a hidden button.
+			document.body.classList.remove("fs-search-open");
+		}
+		els.fsSearchBtn.hidden = !(
+			fs &&
+			onActionSurface &&
+			!state.view.minimal
+		);
+		els.fsMenuBtn.hidden = !fs;
+		els.fsExitBtn.hidden = !fs;
+		els.fsBar.hidden =
+			els.fsSearchBtn.hidden &&
+			els.fsMenuBtn.hidden &&
+			els.fsExitBtn.hidden;
+		els.fsSearchBtn.setAttribute(
+			"aria-expanded",
+			document.body.classList.contains("fs-search-open")
+				? "true"
+				: "false"
+		);
+	}
+
+	function setFsSearchOpen(open) {
+		if (open) {
+			setTopMenuOpen(false);
+		}
+		document.body.classList.toggle("fs-search-open", !!open);
+		els.fsSearchBtn.setAttribute(
+			"aria-expanded",
+			open ? "true" : "false"
+		);
+		if (open) {
+			els.filterInput.focus();
+		}
+	}
+
 	function toggleFullscreen() {
 		try {
-			if (document.fullscreenElement) {
-				var exitResult = document.exitFullscreen();
-				if (exitResult && exitResult.catch) {
-					exitResult.catch(function () {});
+			if (isFullscreen()) {
+				var exit =
+					document.exitFullscreen ||
+					document.webkitExitFullscreen;
+				if (exit) {
+					var exitResult = exit.call(document);
+					if (exitResult && exitResult.catch) {
+						exitResult.catch(function () {});
+					}
 				}
 			} else {
-				var enterResult =
-					document.documentElement.requestFullscreen();
-				if (enterResult && enterResult.catch) {
-					enterResult.catch(function () {});
+				var root = document.documentElement;
+				var enter =
+					root.requestFullscreen ||
+					root.webkitRequestFullscreen;
+				if (enter) {
+					var enterResult = enter.call(root);
+					if (enterResult && enterResult.catch) {
+						enterResult.catch(function () {});
+					}
 				}
 			}
 		} catch (err) {}
@@ -420,6 +573,7 @@
 			.filter(function (action) {
 				return (
 					isMenuAction(action.name) &&
+					!isDangerAction(action.name) &&
 					!isHidden(action.name)
 				);
 			})
@@ -447,52 +601,6 @@
 			"aria-pressed",
 			state.showAll ? "true" : "false"
 		);
-	}
-
-	function renderPages() {
-		clear(els.pagesQuick);
-		clear(els.pagesMore);
-		var quickIds = ["@scenes", "@backup"];
-		quickIds.forEach(function (id) {
-			var page = MENU_PAGES.filter(function (entry) {
-				return entry.id === id;
-			})[0];
-			if (!page) {
-				return;
-			}
-			els.pagesQuick.appendChild(
-				pageButton(page.icon + " " + page.label, "primary", function () {
-					closePages();
-					selectPage(page.id);
-				})
-			);
-		});
-		MENU_PAGES.forEach(function (page) {
-			if (quickIds.indexOf(page.id) >= 0) {
-				return;
-			}
-			var button = pageButton(
-				page.icon + " " + page.label,
-				"ghost",
-				function () {
-					closePages();
-					selectPage(page.id);
-				}
-			);
-			button.title = page.label;
-			els.pagesMore.appendChild(button);
-		});
-	}
-
-	function openPages() {
-		renderPages();
-		els.pagesModal.hidden = false;
-		renderNav("pages");
-	}
-
-	function closePages() {
-		els.pagesModal.hidden = true;
-		renderNav();
 	}
 
 	function openOutputPicker() {
@@ -574,11 +682,98 @@
 		}
 	}
 
+	// Brightness sheet: presets + slider. There is no set-level command
+	// on the Mac side; the up/down actions send the macOS brightness
+	// keys (one step per press, saturating at both ends). The phone
+	// tracks the assumed step level, so after a one-time calibrate at
+	// minimum it only presses the difference to the target.
+	var brightnessBusy = false;
+
+	function openBrightness() {
+		els.brightnessRange.value = String(state.brightnessLevel);
+		els.brightnessValue.textContent = state.brightnessLevel + "%";
+		els.brightnessModal.hidden = false;
+	}
+
+	function closeBrightness() {
+		els.brightnessModal.hidden = true;
+	}
+
+	async function pressBrightnessKey(name) {
+		var data = await api("/action/" + name, {
+			method: "POST",
+			body: JSON.stringify({ text: null })
+		});
+		if (!data.ok) {
+			throw new Error(data.message || "Failed");
+		}
+		await new Promise(function (resolve) {
+			setTimeout(resolve, 40);
+		});
+	}
+
+	async function setBrightness(percent) {
+		if (blockedBySpectate()) {
+			return;
+		}
+		if (brightnessBusy) {
+			return;
+		}
+		brightnessBusy = true;
+		state.brightnessLevel = percent;
+		els.brightnessRange.value = String(percent);
+		els.brightnessValue.textContent = percent + "%";
+		setStatus("busy", "Setting brightness to " + percent + "%...");
+		var targetSteps = Math.round((percent / 100) * 16);
+		try {
+			if (state.brightnessSteps === null) {
+				// Level unknown (no readback from the Mac): calibrate
+				// at minimum once, then step up to the target. Later
+				// changes only press the delta from the tracked level,
+				// so the screen no longer dives to black every time.
+				for (var i = 0; i < 20; i++) {
+					await pressBrightnessKey("brightness_down");
+				}
+				for (var j = 0; j < targetSteps; j++) {
+					await pressBrightnessKey("brightness_up");
+				}
+			} else if (targetSteps > state.brightnessSteps) {
+				for (
+					var up = state.brightnessSteps;
+					up < targetSteps;
+					up++
+				) {
+					await pressBrightnessKey("brightness_up");
+				}
+			} else {
+				for (
+					var down = state.brightnessSteps;
+					down > targetSteps;
+					down--
+				) {
+					await pressBrightnessKey("brightness_down");
+				}
+			}
+			state.brightnessSteps = targetSteps;
+			setStatus("ok", "Brightness set toward " + percent + "%");
+		} catch (err) {
+			// Partway failures lose track of the level; recalibrate
+			// on the next attempt.
+			state.brightnessSteps = null;
+			setStatus(
+				"err",
+				err.message || "Could not set brightness."
+			);
+		} finally {
+			brightnessBusy = false;
+		}
+	}
+
 	function openGuide() {
 		clear(els.guideContent);
 		renderGuideInto(els.guideContent);
 		els.guideModal.hidden = false;
-		renderNav("guide");
+		renderNav("more");
 	}
 
 	function closeGuide() {
@@ -589,7 +784,7 @@
 	function openMenu() {
 		renderMenu();
 		els.menuModal.hidden = false;
-		renderNav("menu");
+		renderNav("settings");
 	}
 
 	function closeMenu() {
@@ -597,14 +792,35 @@
 		renderNav();
 	}
 
+	function navSectionFor(group) {
+		if (group === "@scenes") {
+			return "scenes";
+		}
+		if (group === "@backup") {
+			return "backup";
+		}
+		if (
+			group === "@home" ||
+			group === "@receive" ||
+			!isSpecialPage(group)
+		) {
+			return "home";
+		}
+		return "more";
+	}
+
 	function renderNav(active) {
+		var known = {
+			home: true,
+			scenes: true,
+			backup: true,
+			more: true,
+			settings: true
+		};
 		var section =
-			active ||
-			(state.group === "@home"
-				? "home"
-				: isSpecialPage(state.group)
-					? "pages"
-					: "buttons");
+			active && known[active]
+				? active
+				: navSectionFor(state.group);
 		var buttons = els.bottomNav.querySelectorAll(".nav-btn");
 		for (var i = 0; i < buttons.length; i++) {
 			var button = buttons[i];
@@ -616,6 +832,57 @@
 				button.removeAttribute("aria-current");
 			}
 		}
+		if (els.topMenu) {
+			var menuButtons =
+				els.topMenu.querySelectorAll("[data-nav]");
+			for (var j = 0; j < menuButtons.length; j++) {
+				var item = menuButtons[j];
+				var itemOn =
+					item.getAttribute("data-nav") === section;
+				item.classList.toggle("active", itemOn);
+				if (itemOn) {
+					item.setAttribute("aria-current", "page");
+				} else {
+					item.removeAttribute("aria-current");
+				}
+			}
+		}
+	}
+
+	// Shared by the bottom navbar and the top-right menu, so both jump
+	// to a section in exactly the same way.
+	function goToNavSection(section) {
+		function leaveMinimal() {
+			if (state.view.minimal) {
+				setViewFlag("minimal", false);
+			}
+		}
+		if (section === "home") {
+			leaveMinimal();
+			selectPage("@home");
+		} else if (section === "scenes") {
+			leaveMinimal();
+			selectPage("@scenes");
+		} else if (section === "backup") {
+			leaveMinimal();
+			selectPage("@backup");
+		} else if (section === "more") {
+			leaveMinimal();
+			selectPage("@more");
+		} else if (section === "settings") {
+			openMenu();
+		}
+	}
+
+	function setTopMenuOpen(open) {
+		if (!els.fsMenuBtn || !els.topMenu) {
+			return;
+		}
+		els.topMenu.hidden = !open;
+		els.fsMenuBtn.setAttribute(
+			"aria-expanded",
+			open ? "true" : "false"
+		);
 	}
 
 	function loadView() {
@@ -651,31 +918,126 @@
 		} catch (err) {}
 	}
 
+	// Status chips are a phone-local choice, like the view settings:
+	// which premade chips show in the strip. Stored as a plain list
+	// of chip ids under CHIPS_KEY.
+	function loadChips() {
+		try {
+			var raw = localStorage.getItem(CHIPS_KEY);
+			if (!raw) {
+				return DEFAULT_CHIPS.slice();
+			}
+			var parsed = JSON.parse(raw);
+			if (!Array.isArray(parsed)) {
+				return DEFAULT_CHIPS.slice();
+			}
+			return parsed.filter(function (id) {
+				return CHIP_CATALOG.some(function (chip) {
+					return chip.id === id;
+				});
+			});
+		} catch (err) {
+			return DEFAULT_CHIPS.slice();
+		}
+	}
+
+	function saveChips() {
+		try {
+			localStorage.setItem(CHIPS_KEY, JSON.stringify(state.chips));
+		} catch (err) {}
+	}
+
+	function chipEnabled(id) {
+		return state.chips.indexOf(id) >= 0;
+	}
+
+	function applyChips() {
+		CHIP_CATALOG.forEach(function (chip) {
+			var el = document.getElementById(CHIP_DOM[chip.id]);
+			if (el) {
+				el.hidden = !chipEnabled(chip.id);
+			}
+		});
+	}
+
+	function renderChips() {
+		clear(els.chipsList);
+		CHIP_CATALOG.forEach(function (chip) {
+			var on = chipEnabled(chip.id);
+			var row = makeNode(
+				"button",
+				"view-row" + (on ? " on" : ""),
+				""
+			);
+			row.type = "button";
+			row.title = chip.detail;
+			row.setAttribute("aria-pressed", on ? "true" : "false");
+			row.appendChild(makeNode("span", "view-dot", ""));
+			row.appendChild(makeNode("span", "view-name", chip.label));
+			row.appendChild(
+				makeNode("span", "view-state", on ? "Shown" : "Hidden")
+			);
+			row.addEventListener("click", function () {
+				toggleChip(chip.id);
+			});
+			els.chipsList.appendChild(row);
+		});
+	}
+
+	function toggleChip(id) {
+		var index = state.chips.indexOf(id);
+		if (index >= 0) {
+			state.chips.splice(index, 1);
+		} else {
+			state.chips.push(id);
+		}
+		saveChips();
+		applyChips();
+		applyViewState();
+		renderChips();
+	}
+
+	function openChips() {
+		renderChips();
+		els.chipsModal.hidden = false;
+	}
+
+	function closeChips() {
+		els.chipsModal.hidden = true;
+	}
+
 	function isGroupVisible(group) {
 		return state.view.hiddenGroups.indexOf(group) < 0;
 	}
 
 	function applyViewState() {
 		els.app.classList.toggle("minimal-view", state.view.minimal);
-		els.statusStrip.hidden = !state.view.status;
+		applyChips();
+		els.statusStrip.hidden =
+			!state.view.status || state.chips.length === 0;
+		// Section tabs show on Home and on group pages, not on other
+		// special pages (Scenes, Backup, ...) or in minimal view.
 		els.tabs.hidden =
-			state.view.minimal || isSpecialPage(state.group);
+			state.view.minimal ||
+			(isSpecialPage(state.group) && state.group !== "@home");
 		els.grid.hidden = state.view.minimal;
 		if (state.view.minimal) {
 			els.filterbar.hidden = true;
 		}
 	}
 
+	// Keep the current page valid: a hidden or gone group (and the Admin
+	// pseudo-section when it has no actions) falls back to Home.
 	function normalizeGroup() {
-		if (
-			!isSpecialPage(state.group) &&
-			!isGroupVisible(state.group)
-		) {
-			var groups = visibleActionGroups();
-			state.group = groups[0] || "@home";
-			if (!isSpecialPage(state.group)) {
-				state.lastGroup = state.group;
-			}
+		if (!state.group || isSpecialPage(state.group)) {
+			return;
+		}
+		var valid =
+			state.group === "Admin"
+				? hasDangerActions()
+				: visibleActionGroups().indexOf(state.group) >= 0;
+		if (!valid) {
+			state.group = "@home";
 			try {
 				localStorage.setItem(GROUP_KEY, state.group);
 			} catch (err) {}
@@ -695,7 +1057,7 @@
 		saveView();
 		applyViewState();
 		renderQuick();
-		renderTabs();
+		renderNav();
 		renderGrid();
 		renderView();
 	}
@@ -711,7 +1073,7 @@
 		normalizeGroup();
 		applyViewState();
 		renderQuick();
-		renderTabs();
+		renderNav();
 		renderGrid();
 		renderView();
 	}
@@ -722,7 +1084,7 @@
 		normalizeGroup();
 		applyViewState();
 		renderQuick();
-		renderTabs();
+		renderNav();
 		renderGrid();
 		renderView();
 	}
@@ -752,6 +1114,7 @@
 		setToggle(els.viewMinimal, state.view.minimal);
 		setToggle(els.viewQuick, state.view.quick);
 		setToggle(els.viewStatus, state.view.status);
+		setToggle(els.viewDensity, state.density === "compact");
 		els.viewAll.disabled = state.view.hiddenGroups.length === 0;
 	}
 
@@ -774,24 +1137,11 @@
 					action.group === group &&
 					!isHidden(action.name) &&
 					!isPinned(action.name) &&
+					!isDangerAction(action.name) &&
 					(state.showAll || !isMenuAction(action.name))
 				);
 			});
 		});
-	}
-
-	function goToButtons() {
-		if (state.view.minimal) {
-			setViewFlag("minimal", false);
-		}
-		var groups = visibleActionGroups();
-		var target =
-			state.lastGroup && groups.indexOf(state.lastGroup) >= 0
-				? state.lastGroup
-				: groups[0];
-		if (target) {
-			selectPage(target);
-		}
 	}
 
 	function setStatusChip(chip, textNode, text, kind) {
@@ -895,12 +1245,7 @@
 		});
 		setTimeout(function () {
 			if (els.statusText.textContent === text) {
-				setStatus(
-					state.token ? "ok" : "",
-					state.token
-						? "Connected to " + window.location.host
-						: "Ready"
-				);
+				setStatus(state.token ? "ok" : "", "Ready");
 			}
 		}, 6000);
 	}
@@ -935,6 +1280,21 @@
 		}
 	}
 
+	function setNowChip() {
+		var now = state.nowPlaying;
+		var text;
+		if (!now || !now.title) {
+			text = "Nothing playing";
+		} else if (now.playing) {
+			text = [now.title, now.artist]
+				.filter(Boolean)
+				.join(" · ");
+		} else {
+			text = "Paused · " + now.title;
+		}
+		setStatusChip(els.chipNow, els.nowText, text);
+	}
+
 	async function pollStatus() {
 		if (
 			!state.token ||
@@ -954,8 +1314,7 @@
 			var nextToken = nextTransfer ? nextTransfer.token : "";
 			if (
 				!state.receiveBusy &&
-				state.group === "Send to Mac" &&
-				state.subgroup === "Receive from Mac" &&
+				state.group === "@receive" &&
 				prevToken !== nextToken
 			) {
 				renderReceiveFromMac();
@@ -963,10 +1322,20 @@
 			setStatusChip(
 				els.chipReach,
 				els.reachText,
-				"Mac online",
-				"on"
+				data.locked === true
+					? "Locked"
+					: data.locked === false
+						? "Unlocked"
+						: "Mac --",
+				data.locked === true
+					? "warn"
+					: data.locked === false
+						? "on"
+						: ""
 			);
-			if (typeof data.volume === "number") {
+			if (data.muted === true) {
+				setStatusChip(els.chipVol, els.volText, "Muted", "warn");
+			} else if (typeof data.volume === "number") {
 				setStatusChip(
 					els.chipVol,
 					els.volText,
@@ -974,20 +1343,6 @@
 				);
 			} else {
 				setStatusChip(els.chipVol, els.volText, "Vol --");
-			}
-			if (typeof data.muted === "boolean") {
-				setStatusChip(
-					els.chipMute,
-					els.muteText,
-					data.muted ? "Muted" : "Sound on",
-					data.muted ? "warn" : ""
-				);
-			} else {
-				setStatusChip(
-					els.chipMute,
-					els.muteText,
-					"Sound --"
-				);
 			}
 			if (typeof data.battery === "number") {
 				var level = data.battery;
@@ -1009,10 +1364,91 @@
 					"No battery"
 				);
 			}
-			if (state.group === "Media") {
+			setNowChip();
+			if (typeof data.audio_output === "string" && data.audio_output) {
+				state.currentOutput = data.audio_output;
+			}
+			setStatusChip(
+				els.chipOutput,
+				els.outputText,
+				data.audio_output ? data.audio_output : "Output --"
+			);
+			var access = data.device_status || data.role;
+			if (access === "admin") {
+				setStatusChip(
+					els.chipAccess,
+					els.accessText,
+					"Master",
+					"on"
+				);
+			} else if (access === "spectate") {
+				setStatusChip(
+					els.chipAccess,
+					els.accessText,
+					"Spectate",
+					"warn"
+				);
+			} else if (access) {
+				setStatusChip(els.chipAccess, els.accessText, "Trusted");
+			} else {
+				setStatusChip(els.chipAccess, els.accessText, "Access --");
+			}
+			if (typeof data.terminal === "boolean") {
+				setStatusChip(
+					els.chipTerminal,
+					els.terminalText,
+					data.terminal ? "Terminal on" : "Terminal off",
+					data.terminal ? "warn" : ""
+				);
+			} else {
+				setStatusChip(
+					els.chipTerminal,
+					els.terminalText,
+					"Terminal --"
+				);
+			}
+			if (data.transfer && data.transfer.name) {
+				setStatusChip(
+					els.chipTransfer,
+					els.transferText,
+					data.transfer.name,
+					"on"
+				);
+			} else {
+				setStatusChip(
+					els.chipTransfer,
+					els.transferText,
+					"No file waiting"
+				);
+			}
+			// Permission or Terminal-setting changes made on the Mac
+			// show up here (/status reports this request's role).
+			// Reload the action set so spectate/admin UI applies
+			// immediately instead of on the next page refresh. Older
+			// servers omit these fields; then nothing changes.
+			if (
+				typeof data.role === "string" &&
+				(data.role !== state.role ||
+					(data.device_status &&
+						data.device_status !== state.deviceStatus) ||
+					(typeof data.terminal === "boolean" &&
+						data.terminal !== state.terminal))
+			) {
+				await loadActions();
+				return;
+			}
+			updateTileStates();
+			if (state.group === "Media" || chipEnabled("now")) {
 				pollNowPlaying();
 			}
 		} catch (err) {
+			if (err && err.status === 401) {
+				// Revoked (or no longer accepted): let loadActions
+				// show the lock screen instead of sitting on a
+				// stale panel that only says Offline.
+				await loadActions();
+				return;
+			}
 			setStatusChip(
 				els.chipReach,
 				els.reachText,
@@ -1054,17 +1490,25 @@
 		quick: $("#quick"),
 		statusStrip: $("#statusStrip"),
 		tabs: $("#tabs"),
-		subtabs: $("#subtabs"),		grid: $("#grid"),
+		grid: $("#grid"),
 		statusText: $("#statusText"),
 		statusTime: $("#statusTime"),
 		chipReach: $("#chipReach"),
 		reachText: $("#reachText"),
 		chipVol: $("#chipVol"),
 		volText: $("#volText"),
-		chipMute: $("#chipMute"),
-		muteText: $("#muteText"),
 		chipBattery: $("#chipBattery"),
 		batteryText: $("#batteryText"),
+		chipNow: $("#chipNow"),
+		nowText: $("#nowText"),
+		chipOutput: $("#chipOutput"),
+		outputText: $("#outputText"),
+		chipAccess: $("#chipAccess"),
+		accessText: $("#accessText"),
+		chipTerminal: $("#chipTerminal"),
+		terminalText: $("#terminalText"),
+		chipTransfer: $("#chipTransfer"),
+		transferText: $("#transferText"),
 		filterInput: $("#filterInput"),
 		filterClear: $("#filterClear"),
 		filterCount: $("#filterCount"),
@@ -1073,26 +1517,34 @@
 		themeModal: $("#themeModal"),
 		themeList: $("#themeList"),
 		themeClose: $("#themeClose"),
-		conn: $("#conn"),
 		topFullscreen: $("#topFullscreen"),
 		topTerminal: $("#topTerminal"),
+		fsMenuBtn: $("#fsMenuBtn"),
+		topMenu: $("#topMenu"),
 		lockError: $("#lockError"),
 		lockIntro: $("#lockIntro"),
 		lockDivider: $("#lockDivider"),
 		lockHint: $("#lockHint"),
-		appsFab: $("#appsFab"),
 		tokenInput: $("#tokenInput"),
 		unlockBtn: $("#unlockBtn"),
 		deviceName: $("#deviceName"),
 		requestBtn: $("#requestBtn"),
 		bottomNav: $("#bottomNav"),
+		fsBar: $("#fsBar"),
+		fsSearchBtn: $("#fsSearchBtn"),
+		fsExitBtn: $("#fsExitBtn"),
 		viewModal: $("#viewModal"),
 		viewGroups: $("#viewGroups"),
 		viewMinimal: $("#viewMinimal"),
 		viewQuick: $("#viewQuick"),
 		viewStatus: $("#viewStatus"),
+		viewDensity: $("#viewDensity"),
 		viewAll: $("#viewAll"),
 		viewClose: $("#viewClose"),
+		brightnessModal: $("#brightnessModal"),
+		brightnessRange: $("#brightnessRange"),
+		brightnessValue: $("#brightnessValue"),
+		brightnessClose: $("#brightnessClose"),
 		playerModal: $("#playerModal"),
 		playerTrack: $("#playerTrack"),
 		playerList: $("#playerList"),
@@ -1103,10 +1555,6 @@
 		guideModal: $("#guideModal"),
 		guideContent: $("#guideContent"),
 		guideClose: $("#guideClose"),
-		pagesModal: $("#pagesModal"),
-		pagesQuick: $("#pagesQuick"),
-		pagesMore: $("#pagesMore"),
-		pagesClose: $("#pagesClose"),
 		menuModal: $("#menuModal"),
 		menuActions: $("#menuActions"),
 		menuView: $("#menuView"),
@@ -1114,6 +1562,10 @@
 		menuLayout: $("#menuLayout"),
 		menuApps: $("#menuApps"),
 		menuScripts: $("#menuScripts"),
+		menuChips: $("#menuChips"),
+		chipsModal: $("#chipsModal"),
+		chipsList: $("#chipsList"),
+		chipsClose: $("#chipsClose"),
 		menuTheme: $("#menuTheme"),
 		menuTerminal: $("#menuTerminal"),
 		menuReset: $("#menuReset"),
@@ -1196,9 +1648,15 @@
 		state.showAll =
 			localStorage.getItem(SHOW_ALL_KEY) === "1";
 	} catch (err) {}
+	try {
+		if (localStorage.getItem(DENSITY_KEY) === "compact") {
+			state.density = "compact";
+		}
+	} catch (err) {}
 	// Do not save the Mac-side default here: only an explicit phone choice
 	// should create a saved theme, so later default changes still apply.
 	applyTheme(currentTheme(), false);
+	applyDensity();
 
 	function saveToken(value) {
 		state.token = value;
@@ -1603,6 +2061,7 @@
 				});
 			}
 			state.view = loadView();
+			state.chips = loadChips();
 			var saved = "";
 			try {
 				saved = localStorage.getItem(GROUP_KEY) || "";
@@ -1612,7 +2071,8 @@
 			});
 			state.group =
 				specialIds.indexOf(saved) >= 0 ||
-				state.groups.indexOf(saved) >= 0
+				state.groups.indexOf(saved) >= 0 ||
+				(saved === "Admin" && hasDangerActions())
 					? saved
 					: "@home";
 			normalizeGroup();
@@ -1622,12 +2082,9 @@
 			els.lock.hidden = true;
 			els.app.hidden = false;
 			renderQuick();
-			renderTabs();
+			renderNav();
 			renderGrid();
-			setStatus(
-				"ok",
-				"Connected to " + window.location.host
-			);
+			setStatus("ok", "Ready");
 			startStatusPolling();
 			return true;
 		} catch (err) {
@@ -1949,7 +2406,18 @@
 
 	async function toggleTerminalSetting() {
 		if (state.role !== "admin") {
-			setStatus("err", "The master token is required for this.");
+			// The footer status line is behind the Settings sheet, so
+			// a setStatus() here would look like nothing happened.
+			var required = "The master token is required for this.";
+			setStatus("err", required);
+			openDialog({
+				title: "Master token required",
+				message:
+					required +
+					"\n\nOnly the master token can turn Run in Terminal on or off. This phone is not signed in with the master token.",
+				ok: "OK",
+				cancel: false
+			});
 			return;
 		}
 		var turningOn = !state.terminal;
@@ -1978,6 +2446,12 @@
 			setStatus("ok", data.message || "Setting saved.");
 		} catch (err) {
 			setStatus("err", err.message);
+			openDialog({
+				title: "Could not save the setting",
+				message: err.message || "Failed",
+				ok: "OK",
+				cancel: false
+			});
 		}
 	}
 
@@ -2730,7 +3204,6 @@
 		els.filterCount.hidden = true;
 		els.filterClear.hidden = true;
 		if (state.group === id) {
-			renderSubtabs();
 			renderGrid();
 			renderNav();
 			requestAnimationFrame(function () {
@@ -2742,14 +3215,14 @@
 			return;
 		}
 		state.group = id;
-		state.subgroup = "";
+		state.subgroup = id === "@receive" ? "Receive from Mac" : "";
 		if (!isSpecialPage(id)) {
 			state.lastGroup = id;
 		}
 		try {
 			localStorage.setItem(GROUP_KEY, id);
 		} catch (err) {}
-		renderTabs();
+		renderNav();
 		renderGrid();
 		requestAnimationFrame(function () {
 			var scroller = document.querySelector("main");
@@ -2762,6 +3235,10 @@
 	function renderSpecialPage(id) {
 		if (id === "@home") {
 			renderHomePage();
+		} else if (id === "@more") {
+			renderMorePage();
+		} else if (id === "@receive") {
+			renderReceiveFromMac();
 		} else if (id === "@scenes") {
 			renderScenesPage();
 		} else if (id === "@sound") {
@@ -2781,158 +3258,388 @@
 		}
 	}
 
-	function renderHomePage() {
-		var clock = makeNode("div", "home-clock");
-		var time = makeNode("div", "home-time");
-		var date = makeNode("div", "home-date");
-		clock.appendChild(time);
-		clock.appendChild(date);
-		clock.appendChild(
-			makeNode(
-				"div",
-				"home-hello",
-				"Your Mac, within reach"
-			)
+	// Live subtitle for tiles that mirror Mac state. Data comes from the
+	// existing /status and /now-playing polls; unknown state stays empty.
+	// (There is no Wi-Fi SSID in /status, so the Wi-Fi tile has no subtitle.)
+	function tileStateText(action) {
+		var status = state.status || {};
+		switch (action.name) {
+			case "volume_set":
+			case "volume_mute":
+				if (typeof status.volume === "number") {
+					return status.muted
+						? "Muted · " + status.volume + "%"
+						: "Volume " + status.volume + "%";
+				}
+				return "";
+			case "battery_status":
+				if (typeof status.battery === "number") {
+					return (
+						"Battery " +
+						status.battery +
+						"%" +
+						(status.charging ? " · Charging" : "")
+					);
+				}
+				return "";
+			case "play_pause":
+			case "next_track":
+			case "previous_track": {
+				var now = state.nowPlaying;
+				if (!now) {
+					return "";
+				}
+				if (!now.playing) {
+					return "Nothing playing";
+				}
+				return [now.title, now.artist]
+					.filter(Boolean)
+					.join(" · ");
+			}
+			case "audio_output_current":
+			case "audio_output_next":
+			case "audio_output_list":
+			case "audio_output_select":
+				return state.currentOutput || "";
+			default:
+				return "";
+		}
+	}
+
+	function updateTileStates() {
+		var nodes = els.grid.querySelectorAll("[data-state-for]");
+		for (var i = 0; i < nodes.length; i++) {
+			var action = findAction(
+				nodes[i].getAttribute("data-state-for")
+			);
+			nodes[i].textContent = action
+				? tileStateText(action)
+				: "";
+		}
+	}
+
+	function buildActionTile(action, useQuickLabel, showGroupTag) {
+		var button = document.createElement("button");
+		button.type = "button";
+		button.className =
+			"action" +
+			(isDangerAction(action.name) ? " danger" : "");
+		button.style.setProperty(
+			"--accent",
+			groupColor(action.group)
 		);
-		els.grid.appendChild(clock);
-		function tick() {
-			var now = new Date();
-			time.textContent = now.toLocaleTimeString([], {
-				hour: "numeric",
-				minute: "2-digit"
-			});
-			date.textContent = now.toLocaleDateString([], {
-				weekday: "long",
-				month: "long",
-				day: "numeric"
+		button.setAttribute("data-action", action.name);
+
+		var icon = document.createElement("span");
+		icon.className = "ico";
+		icon.setAttribute("aria-hidden", "true");
+		icon.textContent = action.icon || "•";
+
+		var label = document.createElement("span");
+		label.className = "lbl";
+		label.textContent = useQuickLabel
+			? QUICK_LABELS[action.name] || action.label
+			: action.label;
+
+		button.appendChild(icon);
+		button.appendChild(label);
+		var stateSpan = document.createElement("span");
+		stateSpan.className = "action-state";
+		stateSpan.setAttribute("data-state-for", action.name);
+		stateSpan.textContent = tileStateText(action);
+		button.appendChild(stateSpan);
+		if (action.note) {
+			var note = document.createElement("span");
+			note.className = "action-note";
+			note.textContent = action.note;
+			button.appendChild(note);
+		}
+		if (showGroupTag) {
+			var tag = document.createElement("span");
+			tag.className = "group-tag";
+			tag.textContent = action.group;
+			button.appendChild(tag);
+		}
+		button.appendChild(makeInfoBadge(action));
+		button.addEventListener("click", function () {
+			runAction(action, button);
+		});
+		return button;
+	}
+
+	function makePlainTile(iconText, labelText, noteText, groupName, handler) {
+		var tile = makeNode("button", "action");
+		tile.type = "button";
+		tile.style.setProperty("--accent", groupColor(groupName));
+		var icon = makeNode("span", "ico", iconText);
+		icon.setAttribute("aria-hidden", "true");
+		tile.appendChild(icon);
+		tile.appendChild(makeNode("span", "lbl", labelText));
+		if (noteText) {
+			tile.appendChild(
+				makeNode("span", "action-note", noteText)
+			);
+		}
+		tile.addEventListener("click", handler);
+		return tile;
+	}
+
+	function sectionActions(group) {
+		return state.actions.filter(function (action) {
+			return (
+				action.group === group &&
+				!isHidden(action.name) &&
+				!isPinned(action.name) &&
+				!isDangerAction(action.name) &&
+				!isBrightnessStep(action.name) &&
+				(state.showAll || !isMenuAction(action.name))
+			);
+		});
+	}
+
+	function dangerActions() {
+		var actions = [];
+		DANGER_ACTIONS.forEach(function (name) {
+			var action = findAction(name);
+			if (action && !isHidden(name)) {
+				actions.push(action);
+			}
+		});
+		return actions;
+	}
+
+	function hasDangerActions() {
+		return dangerActions().length > 0;
+	}
+
+	// One section per page: a straight tile grid for the group, like the
+	// other sections. Dangerous actions get their own Admin section.
+	function renderGroupPage(group) {
+		function appendTiles(list) {
+			list.forEach(function (action) {
+				els.grid.appendChild(
+					buildActionTile(action, false, false)
+				);
 			});
 		}
-		tick();
-		state.clockTimer = setInterval(tick, 1000);
 
-		var status = state.status || {};
-		var online =
-			typeof status.volume === "number" ||
-			typeof status.battery === "number" ||
-			typeof status.muted === "boolean";
-		var cards = makeNode("div", "stat-grid");
-		cards.appendChild(
-			statCard(
-				"Mac",
-				online ? "Online" : "Connecting",
-				"LAN control is running",
-				null
-			)
-		);
-		cards.appendChild(
-			statCard(
-				"Volume",
-				typeof status.volume === "number"
-					? status.volume + "%"
-					: "--",
-				status.muted ? "Muted" : "Sound on",
-				typeof status.volume === "number"
-					? status.volume
-					: null
-			)
-		);
-		cards.appendChild(
-			statCard(
-				"Battery",
-				typeof status.battery === "number"
-					? status.battery + "%"
-					: "--",
-				status.charging
-					? "Charging"
-					: typeof status.battery === "number"
-						? "On battery"
-						: "Desktop Mac",
-				typeof status.battery === "number"
-					? status.battery
-					: null
-			)
-		);
-		cards.appendChild(
-			statCard(
-				"Scenes",
-				String(state.scenes.length),
-				"ready to run",
-				null
-			)
-		);
-		els.grid.appendChild(cards);
+		if (group === "Admin") {
+			var danger = dangerActions();
+			appendTiles(danger);
+			if (!danger.length) {
+				els.grid.appendChild(
+					makeNode("p", "empty", "No admin actions here.")
+				);
+			}
+			return;
+		}
 
-		els.grid.appendChild(
-			pageHero(
-				"Quick",
-				"One-tap controls",
-				state.view.quick
-					? "These are the pinned buttons you arranged. Hide them here for a quieter Home."
-					: "Pinned buttons are hidden on this phone. Bring them back whenever you want.",
-				[
-					pageButton(
-						state.view.quick ? "Hide pinned" : "Show pinned",
-						"ghost",
-						function () {
-							setViewFlag("quick", !state.view.quick);
-						}
-					)
-				]
-			)
-		);
-		if (state.view.quick) {
-			var pinned = [];
-			state.layout.pinned.forEach(function (name) {
+		var actions = sectionActions(group);
+
+		if (group === "Media") {
+			els.grid.appendChild(renderNowCard(state.nowPlaying));
+		}
+
+		// One Brightness tile replaces the up/down pair.
+		if (group === "System") {
+			var bright = makePlainTile(
+				"\uD83D\uDD06",
+				"Brightness",
+				"Presets and slider",
+				"System",
+				function () {
+					openBrightness();
+				}
+			);
+			bright.setAttribute("data-action", "@brightness");
+			els.grid.appendChild(bright);
+		}
+
+		// Shortcut first, so adding an app never needs a scroll.
+		if (group === "Apps") {
+			var add = makePlainTile(
+				"+",
+				"Add more apps",
+				"Your apps and websites",
+				"Apps",
+				function () {
+					openAppsManager();
+				}
+			);
+			add.setAttribute("data-action", "@add-apps");
+			els.grid.appendChild(add);
+		}
+
+		var subs = visibleSubgroups(group).filter(function (sub) {
+			return sub !== "Receive from Mac";
+		});
+		if (subs.length > 1) {
+			var grouped = {};
+			actions.forEach(function (action) {
+				var key = action.subgroup || "";
+				if (!grouped[key]) {
+					grouped[key] = [];
+				}
+				grouped[key].push(action);
+			});
+			subs.forEach(function (sub) {
+				var list = grouped[sub];
+				if (!list || !list.length) {
+					return;
+				}
+				els.grid.appendChild(
+					makeNode("div", "group-sub", sub)
+				);
+				appendTiles(list);
+			});
+			if (grouped[""] && grouped[""].length) {
+				appendTiles(grouped[""]);
+			}
+		} else {
+			appendTiles(actions);
+		}
+
+		if (group === "Send to Mac") {
+			els.grid.appendChild(
+				makeNode("div", "group-sub", "Receive from Mac")
+			);
+			var receive = makePlainTile(
+				"⬇",
+				"Receive from Mac",
+				"Files sent from your Mac",
+				"Send to Mac",
+				function () {
+					selectPage("@receive");
+				}
+			);
+			receive.setAttribute("data-action", "@receive");
+			els.grid.appendChild(receive);
+		}
+		if (
+			!actions.length &&
+			group !== "Media" &&
+			group !== "Send to Mac" &&
+			group !== "Apps" &&
+			group !== "System"
+		) {
+			els.grid.appendChild(
+				makeNode(
+					"p",
+					"empty",
+					"No buttons here. Open Settings for more actions, or unhide one in Arrange."
+				)
+			);
+		}
+	}
+
+	function pinnedHomeActions() {
+		var pinned = [];
+		state.layout.pinned.forEach(function (name) {
+			var action = findAction(name);
+			if (action && !isHidden(name) && pinned.length < 6) {
+				pinned.push(action);
+			}
+		});
+		if (!pinned.length) {
+			["lock", "ping_mac", "wifi_toggle"].forEach(function (name) {
 				var action = findAction(name);
-				if (action && !isHidden(name) && pinned.length < 6) {
+				if (action && !isHidden(name)) {
 					pinned.push(action);
 				}
 			});
-			if (!pinned.length) {
-				["lock", "ping_mac", "wifi_toggle"].forEach(
-					function (name) {
-						var action = findAction(name);
-						if (action) {
-							pinned.push(action);
-						}
-					}
+		}
+		return pinned;
+	}
+
+	function renderSearchResults(query) {
+		// Search every group, including pinned buttons, but never hidden ones.
+		var actions = state.actions.filter(function (action) {
+			if (
+				isHidden(action.name) ||
+				isBrightnessStep(action.name) ||
+				(!isGroupVisible(action.group) && !isPinned(action.name))
+			) {
+				return false;
+			}
+			var haystack = [
+				action.label,
+				action.name,
+				action.group,
+				action.note || ""
+			]
+				.join(" ")
+				.toLowerCase();
+			return haystack.indexOf(query) >= 0;
+		});
+		els.filterCount.textContent =
+			actions.length +
+			(actions.length === 1 ? " match" : " matches");
+		els.filterCount.hidden = false;
+		els.filterClear.hidden = false;
+		if (!actions.length) {
+			var emptyWrap = makeNode("div", "empty-results");
+			emptyWrap.appendChild(
+				makeNode(
+					"p",
+					"empty",
+					'No buttons match "' + state.filter.trim() + '".'
+				)
+			);
+			emptyWrap.appendChild(
+				pageButton("Clear search", "ghost", function () {
+					setFilter("");
+					els.filterInput.focus();
+				})
+			);
+			els.grid.appendChild(emptyWrap);
+			return;
+		}
+		actions.forEach(function (action) {
+			els.grid.appendChild(
+				buildActionTile(action, false, true)
+			);
+		});
+	}
+
+	function renderHomePage() {
+		var query = state.filter.trim().toLowerCase();
+		if (query) {
+			renderSearchResults(query);
+			return;
+		}
+		els.filterCount.hidden = true;
+		els.filterClear.hidden = true;
+
+		var pinnedHead = makeNode("div", "section-head");
+		pinnedHead.appendChild(
+			makeNode("span", "section-title", "Pinned")
+		);
+		pinnedHead.appendChild(
+			pageButton(
+				state.view.quick ? "Hide pinned" : "Show pinned",
+				"ghost",
+				function () {
+					setViewFlag("quick", !state.view.quick);
+				}
+			)
+		);
+		els.grid.appendChild(pinnedHead);
+		if (state.view.quick) {
+			pinnedHomeActions().forEach(function (action) {
+				els.grid.appendChild(
+					buildActionTile(action, true, false)
 				);
-			}
-			if (pinned.length) {
-				var tiles = makeNode("div", "home-grid");
-				pinned.forEach(function (action) {
-					var tile = makeNode("button", "home-tile");
-					tile.type = "button";
-					tile.appendChild(
-						makeNode("span", "", action.icon || "\u2022")
-					);
-					tile.appendChild(
-						document.createTextNode(
-							QUICK_LABELS[action.name] || action.label
-						)
-					);
-					tile.addEventListener("click", function () {
-						runAction(action, tile);
-					});
-					tiles.appendChild(tile);
-				});
-				els.grid.appendChild(tiles);
-			}
+			});
 		}
 
 		var links = makeNode("div", "clip-actions");
 		links.appendChild(
-			pageButton("\u2728 Scenes", "ghost", function () {
+			pageButton("\u2728 Set Mode", "ghost", function () {
 				selectPage("@scenes");
 			})
 		);
 		links.appendChild(
-			pageButton("🖥️ System", "ghost", function () {
-				selectPage("@system");
-			})
-		);
-		links.appendChild(
-			pageButton("🔔 Ping Mac", "primary", function () {
+			pageButton("\uD83D\uDD14 Ping Mac", "primary", function () {
 				var ping = findAction("ping_mac");
 				if (ping) {
 					runAction(ping, this);
@@ -2940,6 +3647,78 @@
 			})
 		);
 		els.grid.appendChild(links);
+	}
+
+	function renderMorePage() {
+		els.grid.appendChild(
+			pageHero(
+				"More",
+				"Everything else",
+				"Pages, settings, and setup tools.",
+				null
+			)
+		);
+		var pages = makeNode("div", "menu-list");
+		MENU_PAGES.forEach(function (page) {
+			pages.appendChild(
+				pageButton(page.icon + " " + page.label, "ghost", function () {
+					selectPage(page.id);
+				})
+			);
+		});
+		els.grid.appendChild(pages);
+
+		var tools = makeNode("div", "menu-list");
+		[
+			[
+				"Guide",
+				function () {
+					openGuide();
+				}
+			],
+			[
+				"Customize view",
+				function () {
+					openView();
+				}
+			],
+			[
+				"Theme",
+				function () {
+					openThemePicker();
+				}
+			],
+			[
+				"Arrange buttons",
+				function () {
+					renderLayout();
+					els.layoutModal.hidden = false;
+				}
+			],
+			[
+				"Your apps",
+				function () {
+					openAppsManager();
+				}
+			],
+			[
+				"Your scripts",
+				function () {
+					openScriptsManager();
+				}
+			]
+		].forEach(function (entry) {
+			tools.appendChild(pageButton(entry[0], "ghost", entry[1]));
+		});
+		if (state.role === "admin") {
+			tools.appendChild(
+				pageButton("Devices", "ghost", function () {
+					els.devicesModal.hidden = false;
+					loadDevices();
+				})
+			);
+		}
+		els.grid.appendChild(tools);
 	}
 
 	function dayKey(date) {
@@ -3100,7 +3879,7 @@
 		els.grid.appendChild(
 			pageHero(
 				"One tap",
-				"Scenes",
+				"Set Mode",
 				"A scene chains buttons already on this Mac into one tap. Every step is checked on the Mac, so the phone cannot send arbitrary commands.",
 				[
 					pageButton(
@@ -3581,6 +4360,8 @@
 					old
 				);
 			}
+			updateTileStates();
+			setNowChip();
 		} catch (err) {
 			// The status strip already shows connection problems; stay quiet here.
 		} finally {
@@ -4914,17 +5695,11 @@
 		});
 	}
 
+	// Section tabs: one per button group, plus Admin for the dangerous
+	// actions. Shown on Home and on group pages.
 	function renderTabs() {
 		clear(els.tabs);
-		var visibleGroups = visibleActionGroups();
-		if (
-			visibleGroups.length &&
-			!isSpecialPage(state.group) &&
-			visibleGroups.indexOf(state.group) < 0
-		) {
-			state.group = visibleGroups[0];
-		}
-		visibleGroups.forEach(function (group) {
+		visibleActionGroups().forEach(function (group) {
 			var tab = document.createElement("button");
 			tab.type = "button";
 			tab.className =
@@ -4941,29 +5716,28 @@
 			});
 			els.tabs.appendChild(tab);
 		});
-		[HOME_PAGE].forEach(function (page, index) {
-			var tab = document.createElement("button");
-			tab.type = "button";
-			tab.className =
-				"tab" + (page.id === state.group ? " active" : "");
-			tab.textContent = page.icon + " " + page.label;
-			tab.style.setProperty(
+		if (hasDangerActions()) {
+			var adminTab = document.createElement("button");
+			adminTab.type = "button";
+			adminTab.className =
+				"tab" + (state.group === "Admin" ? " active" : "");
+			adminTab.textContent = "Admin";
+			adminTab.style.setProperty(
 				"--accent",
-				PALETTE[(index + 2) % PALETTE.length]
+				groupColor("Admin")
 			);
-			tab.setAttribute("role", "tab");
-			tab.setAttribute(
+			adminTab.setAttribute("role", "tab");
+			adminTab.setAttribute(
 				"aria-selected",
-				page.id === state.group ? "true" : "false"
+				state.group === "Admin" ? "true" : "false"
 			);
-			tab.addEventListener("click", function () {
-				selectPage(page.id);
+			adminTab.addEventListener("click", function () {
+				selectPage("Admin");
 			});
-			els.tabs.appendChild(tab);
-		});
+			els.tabs.appendChild(adminTab);
+		}
 		scrollActiveTabIntoView();
 		renderNav();
-		renderSubtabs();
 	}
 
 	function scrollActiveTabIntoView() {
@@ -5007,49 +5781,6 @@
 		return list;
 	}
 
-	function renderSubtabs() {
-		if (!els.subtabs) {
-			return;
-		}
-		clear(els.subtabs);
-		var subs = state.group && !isSpecialPage(state.group)
-			? visibleSubgroups(state.group)
-			: [];
-		if (subs.length < 2) {
-			els.subtabs.hidden = true;
-			state.subgroup = "";
-			return;
-		}
-		els.subtabs.hidden = false;
-		if (!state.subgroup || subs.indexOf(state.subgroup) < 0) {
-			state.subgroup = subs[0];
-		}
-		subs.forEach(function (sub) {
-			var tab = document.createElement("button");
-			tab.type = "button";
-			var isReceive = sub === "Receive from Mac";
-			tab.className =
-				"subtab" +
-				(isReceive ? " subtab-receive" : "") +
-				(sub === state.subgroup ? " active" : "");
-			tab.textContent = sub;
-			if (state.group === "Send to Mac") {
-				tab.style.setProperty("--accent", groupColor("Send to Mac"));
-			}
-			tab.setAttribute("role", "tab");
-			tab.setAttribute(
-				"aria-selected",
-				sub === state.subgroup ? "true" : "false"
-			);
-			tab.addEventListener("click", function () {
-				state.subgroup = sub;
-				renderSubtabs();
-				renderGrid();
-			});
-			els.subtabs.appendChild(tab);
-		});
-	}
-
 	function setFilter(value) {
 		state.filter = value || "";
 		els.filterInput.value = state.filter;
@@ -5060,163 +5791,73 @@
 		}
 	}
 
-	function syncAppsFab() {
-		if (!els.appsFab) {
-			return;
-		}
-		var inApps =
-			state.group === "Apps" &&
-			!state.view.minimal &&
-			!isSpecialPage(state.group) &&
-			!els.app.hidden;
-		els.appsFab.hidden = !inApps;
-	}
-
 	function renderGrid() {
 		if (state.clockTimer) {
 			clearInterval(state.clockTimer);
 			state.clockTimer = null;
 		}
+		normalizeGroup();
 		applyViewState();
-		syncAppsFab();
 		clear(els.grid);
+		renderTabs();
 		if (state.view.minimal) {
-			renderNav();
+			syncFsBar();
 			return;
 		}
-		if (isSpecialPage(state.group)) {
-			els.filterbar.hidden = true;
-			els.filterCount.hidden = true;
-			els.filterClear.hidden = true;
-			renderSpecialPage(state.group);
-			renderNav();
-			return;
-		}
-		els.filterbar.hidden = false;
-		renderNav();
+		var onActionSurface =
+			state.group === "@home" || !isSpecialPage(state.group);
+		els.filterbar.hidden = !onActionSurface;
 		var query = state.filter.trim().toLowerCase();
-		if (
-			!query &&
-			state.group === "Send to Mac" &&
-			state.subgroup === "Receive from Mac"
-		) {
-			renderReceiveFromMac();
+		if (query && onActionSurface) {
+			renderSearchResults(query);
+			syncFsBar();
 			return;
 		}
-		var actions;
-		if (query) {
-			// Search every group, including pinned buttons, but never hidden ones.
-			actions = state.actions.filter(function (action) {
-				if (
-					isHidden(action.name) ||
-					(!isGroupVisible(action.group) && !isPinned(action.name))
-				) {
-					return false;
-				}
-				var haystack = [
-					action.label,
-					action.name,
-					action.group,
-					action.note || ""
-				]
-					.join(" ")
-					.toLowerCase();
-				return haystack.indexOf(query) >= 0;
-			});
-			els.filterCount.textContent =
-				actions.length +
-				(actions.length === 1 ? " match" : " matches");
-			els.filterCount.hidden = false;
-			els.filterClear.hidden = false;
+		els.filterCount.hidden = true;
+		els.filterClear.hidden = true;
+		if (isSpecialPage(state.group)) {
+			renderSpecialPage(state.group);
 		} else {
-			actions = state.actions.filter(function (action) {
-				if (action.group !== state.group) {
-					return false;
-				}
-				if (isHidden(action.name)) {
-					return false;
-				}
-				if (isPinned(action.name)) {
-					return false;
-				}
-				if (!state.showAll && isMenuAction(action.name)) {
-					return false;
-				}
-				if (
-					state.subgroup &&
-					action.subgroup &&
-					action.subgroup !== state.subgroup
-				) {
-					return false;
-				}
-				return true;
-			});
-			els.filterCount.hidden = true;
-			els.filterClear.hidden = true;
+			renderGroupPage(state.group);
 		}
-		if (!query && state.group === "Media") {
-			els.grid.appendChild(renderNowCard(state.nowPlaying));
-		}
-		if (!actions.length) {
-			var empty = document.createElement("p");
-			empty.className = "empty";
-			empty.textContent = query
-				? 'No buttons match "' + state.filter.trim() + '".'
-				: "No buttons here. Open Settings for more actions, or unhide one in Arrange.";
-			els.grid.appendChild(empty);
-			return;
-		}
-		actions.forEach(function (action) {
-			var button = document.createElement("button");
-			button.type = "button";
-			button.className = "action";
-			button.style.setProperty(
-				"--accent",
-				groupColor(action.group)
-			);
-			button.setAttribute("data-action", action.name);
-
-			var icon = document.createElement("span");
-			icon.className = "ico";
-			icon.setAttribute("aria-hidden", "true");
-			icon.textContent = action.icon || "\u2022";
-
-			var label = document.createElement("span");
-			label.className = "lbl";
-			label.textContent = action.label;
-
-			button.appendChild(icon);
-			button.appendChild(label);
-			if (action.note) {
-				var note = document.createElement("span");
-				note.className = "action-note";
-				note.textContent = action.note;
-				button.appendChild(note);
-			}
-			if (query) {
-				var tag = document.createElement("span");
-				tag.className = "group-tag";
-				tag.textContent = action.group;
-				button.appendChild(tag);
-			}
-			button.appendChild(makeInfoBadge(action));
-			button.addEventListener("click", function () {
-				runAction(action, button);
-			});
-			els.grid.appendChild(button);
-		});
+		syncFsBar();
 	}
+
+	var statusTimer = null;
 
 	function setStatus(kind, text) {
 		els.statusText.textContent = text;
 		els.statusText.className = "status-text " + kind;
-		els.conn.className = "dot " + kind;
-		els.conn.title = text;
 		els.statusTime.textContent =
 			new Date().toLocaleTimeString([], {
 				hour: "2-digit",
 				minute: "2-digit"
 			});
+		if (statusTimer) {
+			clearTimeout(statusTimer);
+			statusTimer = null;
+		}
+		// Success messages settle back to the neutral line after a few
+		// seconds; errors stay put until the next result replaces them.
+		if (kind === "ok") {
+			statusTimer = setTimeout(function () {
+				statusTimer = null;
+				if (els.statusText.textContent === text) {
+					els.statusText.textContent = "Ready";
+					els.statusText.className = "status-text";
+				}
+			}, 5000);
+		}
+	}
+
+	function flashTileDone(button) {
+		if (!button || !button.classList) {
+			return;
+		}
+		button.classList.add("done");
+		setTimeout(function () {
+			button.classList.remove("done");
+		}, 1600);
 	}
 
 	var dialogResolve = null;
@@ -5979,6 +6620,7 @@
 				}
 			);
 			if (data.ok) {
+				flashTileDone(button);
 				setStatus(
 					"ok",
 					action.label + " - " + (data.message || "Done")
@@ -6188,7 +6830,7 @@
 
 	function applyLocalLayout() {
 		renderQuick();
-		renderTabs();
+		renderNav();
 		renderGrid();
 		renderLayout();
 	}
@@ -6238,23 +6880,36 @@
 		if (!button) {
 			return;
 		}
-		var section = button.getAttribute("data-nav");
-		if (section === "home") {
-			selectPage("@home");
-		} else if (section === "buttons") {
-			goToButtons();
-		} else if (section === "pages") {
-			openPages();
-		} else if (section === "guide") {
-			openGuide();
-		} else if (section === "menu") {
-			openMenu();
+		goToNavSection(button.getAttribute("data-nav"));
+	});
+	els.fsMenuBtn.addEventListener("click", function () {
+		setTopMenuOpen(els.topMenu.hidden);
+	});
+	els.topMenu.addEventListener("click", function (event) {
+		var item = event.target.closest("[data-nav]");
+		if (!item) {
+			return;
+		}
+		setTopMenuOpen(false);
+		goToNavSection(item.getAttribute("data-nav"));
+	});
+	document.addEventListener("click", function (event) {
+		if (
+			els.topMenu &&
+			!els.topMenu.hidden &&
+			!event.target.closest("#fsBar")
+		) {
+			setTopMenuOpen(false);
 		}
 	});
-	els.pagesClose.addEventListener("click", closePages);
-	els.pagesModal.addEventListener("click", function (event) {
-		if (event.target === els.pagesModal) {
-			closePages();
+	document.addEventListener("keydown", function (event) {
+		if (
+			event.key === "Escape" &&
+			els.topMenu &&
+			!els.topMenu.hidden
+		) {
+			setTopMenuOpen(false);
+			els.fsMenuBtn.focus();
 		}
 	});
 	els.viewMinimal.addEventListener("click", function () {
@@ -6266,6 +6921,7 @@
 	els.viewStatus.addEventListener("click", function () {
 		setViewFlag("status", !state.view.status);
 	});
+	els.viewDensity.addEventListener("click", toggleDensity);
 	els.viewAll.addEventListener("click", showAllGroups);
 	els.viewClose.addEventListener("click", closeView);
 	els.viewModal.addEventListener("click", function (event) {
@@ -6311,6 +6967,16 @@
 	els.menuApps.addEventListener("click", function () {
 		closeMenu();
 		openAppsManager();
+	});
+	els.menuChips.addEventListener("click", function () {
+		closeMenu();
+		openChips();
+	});
+	els.chipsClose.addEventListener("click", closeChips);
+	els.chipsModal.addEventListener("click", function (event) {
+		if (event.target === els.chipsModal) {
+			closeChips();
+		}
 	});
 	els.menuScripts.addEventListener("click", function () {
 		closeMenu();
@@ -6395,12 +7061,52 @@
 			if (event.key === "Escape") {
 				setFilter("");
 				els.filterInput.blur();
+				if (isFullscreen()) {
+					setFsSearchOpen(false);
+				}
 			}
 		}
 	);
 	els.filterClear.addEventListener("click", function () {
 		setFilter("");
-		els.filterInput.focus();
+		if (isFullscreen()) {
+			setFsSearchOpen(false);
+		} else {
+			els.filterInput.focus();
+		}
+	});
+	els.fsSearchBtn.addEventListener("click", function () {
+		setFsSearchOpen(
+			!document.body.classList.contains("fs-search-open")
+		);
+	});
+	els.fsExitBtn.addEventListener("click", toggleFullscreen);
+	els.brightnessClose.addEventListener("click", closeBrightness);
+	els.brightnessModal.addEventListener("click", function (event) {
+		if (event.target === els.brightnessModal) {
+			closeBrightness();
+		}
+	});
+	els.brightnessModal
+		.querySelectorAll(".brightness-preset")
+		.forEach(function (button) {
+			button.addEventListener("click", function () {
+				setBrightness(
+					parseInt(
+						button.getAttribute("data-brightness"),
+						10
+					) || 0
+				);
+			});
+		});
+	els.brightnessRange.addEventListener("input", function () {
+		els.brightnessValue.textContent =
+			els.brightnessRange.value + "%";
+	});
+	els.brightnessRange.addEventListener("change", function () {
+		setBrightness(
+			parseInt(els.brightnessRange.value, 10) || 0
+		);
 	});
 	els.themeBtn.addEventListener("click", openThemePicker);
 	els.themeClose.addEventListener("click", closeThemePicker);
@@ -6486,11 +7192,6 @@
 	els.appsClose.addEventListener("click", function () {
 		els.appsModal.hidden = true;
 	});
-	if (els.appsFab) {
-		els.appsFab.addEventListener("click", function () {
-			openAppsManager();
-		});
-	}
 	els.appsModal.addEventListener("click", function (event) {
 		if (event.target === els.appsModal) {
 			els.appsModal.hidden = true;
@@ -6602,6 +7303,11 @@
 			closeView();
 			return;
 		}
+		if (!els.brightnessModal.hidden && event.key === "Escape") {
+			event.preventDefault();
+			closeBrightness();
+			return;
+		}
 		if (!els.playerModal.hidden && event.key === "Escape") {
 			event.preventDefault();
 			closePlayerControls();
@@ -6615,11 +7321,6 @@
 		if (!els.guideModal.hidden && event.key === "Escape") {
 			event.preventDefault();
 			closeGuide();
-			return;
-		}
-		if (!els.pagesModal.hidden && event.key === "Escape") {
-			event.preventDefault();
-			closePages();
 			return;
 		}
 		if (!els.menuModal.hidden && event.key === "Escape") {
@@ -6680,8 +7381,17 @@
 	});
 
 	els.topFullscreen.addEventListener("click", toggleFullscreen);
-	document.addEventListener("fullscreenchange", renderFullscreenButton);
+	function onFullscreenChange() {
+		renderFullscreenButton();
+		syncFsBar();
+	}
+	document.addEventListener("fullscreenchange", onFullscreenChange);
+	document.addEventListener(
+		"webkitfullscreenchange",
+		onFullscreenChange
+	);
 	renderFullscreenButton();
+	syncFsBar();
 
 	els.topTerminal.addEventListener("click", openTerminal);
 	els.terminalClose.addEventListener("click", closeTerminal);
@@ -6730,29 +7440,6 @@
 		}
 	);
 
-	/* ---- Responsive helpers (additive; no existing logic touched) ---------- */
-
-	// Rotating the phone or resizing the window changes tab widths and can even
-	// switch between the one-pane and two-pane layouts, so re-centre the active
-	// tab once the resize settles.
-	var resizeTimer = null;
-	function onViewportChange() {
-		if (resizeTimer) {
-			clearTimeout(resizeTimer);
-		}
-		resizeTimer = setTimeout(function () {
-			resizeTimer = null;
-			if (!els.app.hidden) {
-				scrollActiveTabIntoView();
-			}
-		}, 120);
-	}
-	window.addEventListener("resize", onViewportChange);
-	window.addEventListener(
-		"orientationchange",
-		onViewportChange
-	);
-
 	// On phones the on-screen keyboard can cover the field being typed in. When
 	// a dialog field gets focus, scroll it into the middle of its sheet once the
 	// keyboard has had time to appear.
@@ -6789,6 +7476,21 @@
 			navigator.serviceWorker
 				.register("/sw.js", { scope: "/" })
 				.catch(function () {});
+			var reloaded = false;
+			navigator.serviceWorker.addEventListener(
+				"controllerchange",
+				function () {
+					if (reloaded) {
+						return;
+					}
+					reloaded = true;
+					// A new service worker took control: reload once
+					// so the new shell runs instead of the old panel.
+					if (document.visibilityState === "visible") {
+						window.location.reload();
+					}
+				}
+			);
 		} catch (err) {}
 	}
 	registerServiceWorker();

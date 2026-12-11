@@ -20,4 +20,5 @@ cd "$APP_DIR" || exit 1
 # Install the optional helpers from Brewfile when Homebrew is available.
 /bin/zsh "$APP_DIR/scripts/install-helpers.sh" || true
 
-exec "${MACSIDE_PYTHON:-/usr/bin/python3}" "$APP_DIR/macos/server.py" "$@"
+# -u keeps log lines immediate when stdout is piped to a file/app too.
+exec "${MACSIDE_PYTHON:-/usr/bin/python3}" -u "$APP_DIR/macos/server.py" "$@"
