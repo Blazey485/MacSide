@@ -27,23 +27,25 @@ layout, the groups, and every built-in button.
 
 ## The bottom bar
 
-A bottom navbar is the only primary navigation. It has four items:
-**Home · Scenes · Backup · More**.
+A bottom navbar is the primary navigation. It has five items:
+**Home · Scenes · Backup · More · Settings**.
 
-- **Home** is the main screen: the search bar, your pinned buttons as big
-  tiles, then every button group as a collapsible section with a sticky
-  header (tap a header to fold it away; your choice is saved on this phone).
-  **Restart**, **Shut down**, and **Empty trash** sit apart in an **Admin**
-  group at the bottom and still ask you to confirm.
+- **Home** is the main screen: the search bar and your pinned buttons as big
+  tiles. Use **Hide pinned** here, or open **Customize view** from More, to
+  hide the pinned row.
 
-  Use **Hide pinned** here, or open **Customize view** from More, to hide the
-  pinned row.
+- **Sections** are the chips under the status strip: one per button group
+  (Apps, System, Spaces, Media, Send to Mac), plus **Admin** for **Restart**,
+  **Shut down**, and **Empty trash**, which sit apart from the everyday
+  groups and still ask you to confirm. Each section is its own tile grid.
 
 - **Scenes** and **Backup** open those pages directly.
 
 - **More** lists the other panels (Sound, Find, System, Clips, Stats,
-  History) plus tools: Guide, Settings, Customize view, Theme, Arrange
-  buttons, Your apps, Your scripts, and Devices (admins only).
+  History) plus tools: Guide, Customize view, Theme, Arrange buttons, Your
+  apps, Your scripts, and Devices (admins only).
+
+- **Settings** opens the settings sheet: rare buttons and setup tools.
 
 ---
 
@@ -132,12 +134,11 @@ The panel keeps the screen awake when the browser supports a wake lock.
 
 **More** is a page: the other panels (**Sound**, **Find**, **System**,
 **Clips**, **Stats**, **History**) plus shortcut buttons for the Guide,
-Settings, Customize view, Theme, Arrange buttons, Your apps, Your scripts,
-and Devices.
+Customize view, Theme, Arrange buttons, Your apps, Your scripts, and Devices.
 
 Phones open Home by default.
 
-**Settings** (from More) holds:
+**Settings** (bottom bar) holds:
 
 - approve devices (master token)
 
@@ -202,8 +203,8 @@ Restart the server after editing `macos/server.py`, then reload the page. The
 internal names are in `GET /actions`.
 
 Buttons marked **(menu)** are hidden from Home's groups by default; find most
-of them under **More → Settings**. **Restart**, **Shut down**, and **Empty
-trash** instead live in the **Admin** group at the bottom of Home.
+of them under **Settings**. **Restart**, **Shut down**, and **Empty
+trash** instead live in the **Admin** section tab.
 
 ### Apps (5)
 
@@ -295,8 +296,8 @@ is there. Nothing is passed through a shell.
 Home is the landing page. **Scenes** and **Backup** have their own bottom-nav
 items. The rest live on the **More** page.
 
-- **Home:** search, pinned buttons, and every group as a collapsible section
-  (with **Admin** at the bottom). The live status chips stay pinned above it.
+- **Home:** search and pinned buttons; each group is its own section tab
+  (with **Admin** last). The live status chips stay pinned above it.
 
 - **Scenes:** whitelisted mini-routines defined in `macos/server.py`, plus scenes
   built on the phone.

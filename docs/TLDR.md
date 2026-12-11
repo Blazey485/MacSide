@@ -164,15 +164,16 @@ the same tab.
 
 - Big tiles run one predefined action. Small **i** badges explain a button before
   you tap **Run**, and can **Hide** it in one tap.
-- The bottom bar has **Home · Scenes · Backup · More** — the only navigation.
-  **Home** holds the search bar, pinned buttons (with a **Hide pinned** button),
-  and every group as a collapsible section; **Restart**, **Shut down**, and
-  **Empty trash** sit apart in an **Admin** group at the bottom. **More** lists
-  the other panels plus Guide, Settings, Customize view, Theme, Arrange, Your
-  apps, and Your scripts. **Settings** holds the rare buttons (refresh scripts,
-  audio outputs, clipboard, eject disks, and friends), which stay out of Home's
-  groups until you turn on **Show all buttons**. The **⛶** button in the top bar
-  toggles fullscreen; the navbar hides there and the same button takes you back.
+- The bottom bar has **Home · Scenes · Backup · More · Settings**. **Home** holds
+  the search bar and pinned buttons (with a **Hide pinned** button). The chips
+  under the status strip are the sections — one tile grid per group, plus an
+  **Admin** section holding **Restart**, **Shut down**, and **Empty trash** apart
+  from the everyday buttons. **More** lists the other panels plus Guide,
+  Customize view, Theme, Arrange, Your apps, and Your scripts. **Settings** holds
+  the rare buttons (refresh scripts, audio outputs, clipboard, eject disks, and
+  friends), which stay out of the section grids until you turn on **Show all
+  buttons**. The **⛶** button in the top bar toggles fullscreen; the navbar hides
+  there and the same button takes you back.
 - **More → Customize view** is per phone. Choose **Only pinned + status** to see
   pinned buttons in a 3-column grid and live Mac status, using the whole screen in
   landscape. Toggle pinned buttons or status chips separately, switch **Compact

@@ -13,7 +13,6 @@
 	var THEME_KEY = "macside.theme";
 	var SHOW_ALL_KEY = "macside.showAll";
 	var VIEW_KEY = "macside.view";
-	var COLLAPSED_KEY = "macside.collapsedGroups";
 	var DENSITY_KEY = "macside.density";
 	var DEFAULT_VIEW = {
 		minimal: false,
@@ -212,8 +211,6 @@
 			status: true,
 			hiddenGroups: []
 		},
-		collapsedGroups: [],
-		pendingGroupScroll: "",
 		density: "comfortable",
 		shotUrl: "",
 		statusBusy: false,
@@ -590,7 +587,7 @@
 	function openMenu() {
 		renderMenu();
 		els.menuModal.hidden = false;
-		renderNav("more");
+		renderNav("settings");
 	}
 
 	function closeMenu() {
@@ -620,7 +617,8 @@
 			home: true,
 			scenes: true,
 			backup: true,
-			more: true
+			more: true,
+			settings: true
 		};
 		var section =
 			active && known[active]
@@ -679,18 +677,28 @@
 	function applyViewState() {
 		els.app.classList.toggle("minimal-view", state.view.minimal);
 		els.statusStrip.hidden = !state.view.status;
+		// Section tabs show on Home and on group pages, not on other
+		// special pages (Scenes, Backup, ...) or in minimal view.
+		els.tabs.hidden =
+			state.view.minimal ||
+			(isSpecialPage(state.group) && state.group !== "@home");
 		els.grid.hidden = state.view.minimal;
 		if (state.view.minimal) {
 			els.filterbar.hidden = true;
 		}
 	}
 
-	// Older phones saved a group name (e.g. "System") as the current page.
-	// Groups now live as sections on Home, so migrate those saves to Home
-	// and scroll to the matching section on first render.
+	// Keep the current page valid: a hidden or gone group (and the Admin
+	// pseudo-section when it has no actions) falls back to Home.
 	function normalizeGroup() {
-		if (state.group && !isSpecialPage(state.group)) {
-			state.pendingGroupScroll = state.group;
+		if (!state.group || isSpecialPage(state.group)) {
+			return;
+		}
+		var valid =
+			state.group === "Admin"
+				? hasDangerActions()
+				: visibleActionGroups().indexOf(state.group) >= 0;
+		if (!valid) {
 			state.group = "@home";
 			try {
 				localStorage.setItem(GROUP_KEY, state.group);
@@ -1008,7 +1016,7 @@
 				);
 			}
 			updateTileStates();
-			if (state.group === "@home") {
+			if (state.group === "Media") {
 				pollNowPlaying();
 			}
 		} catch (err) {
@@ -1052,6 +1060,7 @@
 		lock: $("#lock"),
 		quick: $("#quick"),
 		statusStrip: $("#statusStrip"),
+		tabs: $("#tabs"),
 		grid: $("#grid"),
 		statusText: $("#statusText"),
 		statusTime: $("#statusTime"),
@@ -1193,18 +1202,6 @@
 	try {
 		if (localStorage.getItem(DENSITY_KEY) === "compact") {
 			state.density = "compact";
-		}
-	} catch (err) {}
-	try {
-		var savedCollapsed = JSON.parse(
-			localStorage.getItem(COLLAPSED_KEY) || "[]"
-		);
-		if (Array.isArray(savedCollapsed)) {
-			state.collapsedGroups = savedCollapsed
-				.map(function (group) {
-					return String(group);
-				})
-				.slice(0, 50);
 		}
 	} catch (err) {}
 	// Do not save the Mac-side default here: only an explicit phone choice
@@ -2793,83 +2790,6 @@
 		}
 	}
 
-	function isGroupCollapsed(group) {
-		return state.collapsedGroups.indexOf(group) >= 0;
-	}
-
-	function persistCollapsedGroups() {
-		try {
-			localStorage.setItem(
-				COLLAPSED_KEY,
-				JSON.stringify(state.collapsedGroups.slice(0, 50))
-			);
-		} catch (err) {}
-	}
-
-	function scrollPendingGroup() {
-		var name = state.pendingGroupScroll;
-		if (!name) {
-			return;
-		}
-		state.pendingGroupScroll = "";
-		requestAnimationFrame(function () {
-			var sections =
-				els.grid.querySelectorAll(".group-section");
-			for (var i = 0; i < sections.length; i++) {
-				if (
-					sections[i].getAttribute("data-group") === name
-				) {
-					sections[i].scrollIntoView();
-					break;
-				}
-			}
-		});
-	}
-
-	function makeGroupHead(title, count, key, onToggle) {
-		var collapsed = isGroupCollapsed(key);
-		var head = makeNode("button", "group-head");
-		head.type = "button";
-		head.setAttribute(
-			"aria-expanded",
-			collapsed ? "false" : "true"
-		);
-		head.appendChild(makeNode("span", "", title));
-		if (typeof count === "number") {
-			head.appendChild(
-				makeNode("span", "group-count", String(count))
-			);
-		}
-		var chev = makeNode(
-			"span",
-			"group-chev",
-			collapsed ? "▸" : "▾"
-		);
-		chev.setAttribute("aria-hidden", "true");
-		head.appendChild(chev);
-		head.addEventListener("click", function () {
-			var nowCollapsed = !isGroupCollapsed(key);
-			if (nowCollapsed) {
-				state.collapsedGroups.push(key);
-			} else {
-				var index = state.collapsedGroups.indexOf(key);
-				if (index >= 0) {
-					state.collapsedGroups.splice(index, 1);
-				}
-			}
-			persistCollapsedGroups();
-			chev.textContent = nowCollapsed ? "▸" : "▾";
-			head.setAttribute(
-				"aria-expanded",
-				nowCollapsed ? "false" : "true"
-			);
-			if (onToggle) {
-				onToggle(nowCollapsed);
-			}
-		});
-		return head;
-	}
-
 	// Live subtitle for tiles that mirror Mac state. Data comes from the
 	// existing /status and /now-playing polls; unknown state stays empty.
 	// (There is no Wi-Fi SSID in /status, so the Wi-Fi tile has no subtitle.)
@@ -3008,29 +2928,47 @@
 		});
 	}
 
-	function buildGroupSection(group) {
-		var actions = sectionActions(group);
-		var section = makeNode("div", "group-section");
-		section.setAttribute("data-group", group);
-		var body = makeNode("div", "grid");
-		body.hidden = isGroupCollapsed(group);
-		section.appendChild(
-			makeGroupHead(group, actions.length, group, function (nowCollapsed) {
-				body.hidden = nowCollapsed;
-			})
-		);
-		section.appendChild(body);
+	function dangerActions() {
+		var actions = [];
+		DANGER_ACTIONS.forEach(function (name) {
+			var action = findAction(name);
+			if (action && !isHidden(name)) {
+				actions.push(action);
+			}
+		});
+		return actions;
+	}
 
-		if (group === "Media") {
-			body.appendChild(renderNowCard(state.nowPlaying));
-		}
+	function hasDangerActions() {
+		return dangerActions().length > 0;
+	}
 
+	// One section per page: a straight tile grid for the group, like the
+	// other sections. Dangerous actions get their own Admin section.
+	function renderGroupPage(group) {
 		function appendTiles(list) {
 			list.forEach(function (action) {
-				body.appendChild(
+				els.grid.appendChild(
 					buildActionTile(action, false, false)
 				);
 			});
+		}
+
+		if (group === "Admin") {
+			var danger = dangerActions();
+			appendTiles(danger);
+			if (!danger.length) {
+				els.grid.appendChild(
+					makeNode("p", "empty", "No admin actions here.")
+				);
+			}
+			return;
+		}
+
+		var actions = sectionActions(group);
+
+		if (group === "Media") {
+			els.grid.appendChild(renderNowCard(state.nowPlaying));
 		}
 
 		var subs = visibleSubgroups(group).filter(function (sub) {
@@ -3050,7 +2988,7 @@
 				if (!list || !list.length) {
 					return;
 				}
-				body.appendChild(
+				els.grid.appendChild(
 					makeNode("div", "group-sub", sub)
 				);
 				appendTiles(list);
@@ -3063,7 +3001,7 @@
 		}
 
 		if (group === "Send to Mac") {
-			body.appendChild(
+			els.grid.appendChild(
 				makeNode("div", "group-sub", "Receive from Mac")
 			);
 			var receive = makePlainTile(
@@ -3076,7 +3014,7 @@
 				}
 			);
 			receive.setAttribute("data-action", "@receive");
-			body.appendChild(receive);
+			els.grid.appendChild(receive);
 		}
 		if (group === "Apps") {
 			var add = makePlainTile(
@@ -3089,36 +3027,22 @@
 				}
 			);
 			add.setAttribute("data-action", "@add-apps");
-			body.appendChild(add);
+			els.grid.appendChild(add);
 		}
-		return section;
-	}
-
-	function buildDangerSection() {
-		var actions = [];
-		DANGER_ACTIONS.forEach(function (name) {
-			var action = findAction(name);
-			if (action && !isHidden(name)) {
-				actions.push(action);
-			}
-		});
-		if (!actions.length) {
-			return null;
+		if (
+			!actions.length &&
+			group !== "Media" &&
+			group !== "Send to Mac" &&
+			group !== "Apps"
+		) {
+			els.grid.appendChild(
+				makeNode(
+					"p",
+					"empty",
+					"No buttons here. Open Settings for more actions, or unhide one in Arrange."
+				)
+			);
 		}
-		var section = makeNode("div", "group-section admin");
-		section.setAttribute("data-group", "Admin");
-		var body = makeNode("div", "grid");
-		body.hidden = isGroupCollapsed("Admin");
-		section.appendChild(
-			makeGroupHead("Admin", actions.length, "Admin", function (nowCollapsed) {
-				body.hidden = nowCollapsed;
-			})
-		);
-		section.appendChild(body);
-		actions.forEach(function (action) {
-			body.appendChild(buildActionTile(action, false, false));
-		});
-		return section;
 	}
 
 	function pinnedHomeActions() {
@@ -3198,7 +3122,6 @@
 		els.filterCount.hidden = true;
 		els.filterClear.hidden = true;
 
-		var pinnedSection = makeNode("div", "group-section");
 		var pinnedHead = makeNode("div", "section-head");
 		pinnedHead.appendChild(
 			makeNode("span", "section-title", "Pinned")
@@ -3212,39 +3135,30 @@
 				}
 			)
 		);
-		pinnedSection.appendChild(pinnedHead);
+		els.grid.appendChild(pinnedHead);
 		if (state.view.quick) {
-			var pinnedGrid = makeNode("div", "grid");
 			pinnedHomeActions().forEach(function (action) {
-				pinnedGrid.appendChild(
+				els.grid.appendChild(
 					buildActionTile(action, true, false)
 				);
 			});
-			pinnedSection.appendChild(pinnedGrid);
 		}
-		els.grid.appendChild(pinnedSection);
 
-		var groups = visibleActionGroups();
-		groups.forEach(function (group) {
-			var section = buildGroupSection(group);
-			if (section) {
-				els.grid.appendChild(section);
-			}
-		});
-		var admin = buildDangerSection();
-		if (admin) {
-			els.grid.appendChild(admin);
-		}
-		if (!groups.length && !admin) {
-			els.grid.appendChild(
-				makeNode(
-					"p",
-					"empty",
-					"No buttons here. Open More for settings, or unhide one in Arrange."
-				)
-			);
-		}
-		scrollPendingGroup();
+		var links = makeNode("div", "clip-actions");
+		links.appendChild(
+			pageButton("\u2728 Scenes", "ghost", function () {
+				selectPage("@scenes");
+			})
+		);
+		links.appendChild(
+			pageButton("\uD83D\uDD14 Ping Mac", "primary", function () {
+				var ping = findAction("ping_mac");
+				if (ping) {
+					runAction(ping, this);
+				}
+			})
+		);
+		els.grid.appendChild(links);
 	}
 
 	function renderMorePage() {
@@ -3272,12 +3186,6 @@
 				"Guide",
 				function () {
 					openGuide();
-				}
-			],
-			[
-				"Settings",
-				function () {
-					openMenu();
 				}
 			],
 			[
@@ -5298,6 +5206,70 @@
 		});
 	}
 
+	// Section tabs: one per button group, plus Admin for the dangerous
+	// actions. Shown on Home and on group pages.
+	function renderTabs() {
+		clear(els.tabs);
+		visibleActionGroups().forEach(function (group) {
+			var tab = document.createElement("button");
+			tab.type = "button";
+			tab.className =
+				"tab" + (group === state.group ? " active" : "");
+			tab.textContent = group;
+			tab.style.setProperty("--accent", groupColor(group));
+			tab.setAttribute("role", "tab");
+			tab.setAttribute(
+				"aria-selected",
+				group === state.group ? "true" : "false"
+			);
+			tab.addEventListener("click", function () {
+				selectPage(group);
+			});
+			els.tabs.appendChild(tab);
+		});
+		if (hasDangerActions()) {
+			var adminTab = document.createElement("button");
+			adminTab.type = "button";
+			adminTab.className =
+				"tab" + (state.group === "Admin" ? " active" : "");
+			adminTab.textContent = "Admin";
+			adminTab.style.setProperty(
+				"--accent",
+				groupColor("Admin")
+			);
+			adminTab.setAttribute("role", "tab");
+			adminTab.setAttribute(
+				"aria-selected",
+				state.group === "Admin" ? "true" : "false"
+			);
+			adminTab.addEventListener("click", function () {
+				selectPage("Admin");
+			});
+			els.tabs.appendChild(adminTab);
+		}
+		scrollActiveTabIntoView();
+		renderNav();
+	}
+
+	function scrollActiveTabIntoView() {
+		var active = els.tabs.querySelector(".tab.active");
+		if (!active) {
+			return;
+		}
+		var target =
+			active.offsetLeft -
+			els.tabs.offsetLeft -
+			(els.tabs.clientWidth - active.offsetWidth) / 2;
+		var max = els.tabs.scrollWidth - els.tabs.clientWidth;
+		if (target < 0) {
+			target = 0;
+		}
+		if (target > max) {
+			target = max;
+		}
+		els.tabs.scrollLeft = target;
+	}
+
 	function visibleSubgroups(group) {
 		var set = {};
 		var list = [];
@@ -5335,23 +5307,28 @@
 			clearInterval(state.clockTimer);
 			state.clockTimer = null;
 		}
+		normalizeGroup();
 		applyViewState();
 		clear(els.grid);
+		renderTabs();
 		if (state.view.minimal) {
-			renderNav();
 			return;
 		}
-		if (!isSpecialPage(state.group)) {
-			// Legacy saved group name; groups are sections on Home now.
-			normalizeGroup();
+		var onActionSurface =
+			state.group === "@home" || !isSpecialPage(state.group);
+		els.filterbar.hidden = !onActionSurface;
+		var query = state.filter.trim().toLowerCase();
+		if (query && onActionSurface) {
+			renderSearchResults(query);
+			return;
 		}
-		els.filterbar.hidden = state.group !== "@home";
-		if (state.group !== "@home") {
-			els.filterCount.hidden = true;
-			els.filterClear.hidden = true;
+		els.filterCount.hidden = true;
+		els.filterClear.hidden = true;
+		if (isSpecialPage(state.group)) {
+			renderSpecialPage(state.group);
+		} else {
+			renderGroupPage(state.group);
 		}
-		renderSpecialPage(state.group);
-		renderNav();
 	}
 
 	var statusTimer = null;
@@ -6431,6 +6408,8 @@
 		} else if (section === "more") {
 			leaveMinimal();
 			selectPage("@more");
+		} else if (section === "settings") {
+			openMenu();
 		}
 	});
 	els.viewMinimal.addEventListener("click", function () {

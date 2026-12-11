@@ -36,7 +36,7 @@ internet. macOS only; Windows is unsupported.
 
 > [!TIP]
 > The panel is built for portrait phones: promoted search, pinned favorites,
-> and collapsible groups fit one thumb — no browser Desktop mode needed.
+> and one section per button group fit one thumb — no browser Desktop mode needed.
 
 <table>
   <tr>
