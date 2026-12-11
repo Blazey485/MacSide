@@ -28,7 +28,7 @@ layout, the groups, and every built-in button.
 ## The bottom bar
 
 A bottom navbar is the primary navigation. It has five items:
-**Home · Set Mode · Backup · More · Settings**.
+**Home · Set Mode · More · Backup · Settings**.
 
 - **Home** is the main screen: the search bar and your pinned buttons as big
   tiles. Use **Hide pinned** here, or open **Customize view** from More, to

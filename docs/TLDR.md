@@ -164,7 +164,7 @@ the same tab.
 
 - Big tiles run one predefined action. Small **i** badges explain a button before
   you tap **Run**, and can **Hide** it in one tap.
-- The bottom bar has **Home · Set Mode · Backup · More · Settings**. **Home** holds
+- The bottom bar has **Home · Set Mode · More · Backup · Settings**. **Home** holds
   the search bar and pinned buttons (with a **Hide pinned** button). The chips
   under the status strip are the sections — one tile grid per group, plus an
   **Admin** section holding **Restart**, **Shut down**, and **Empty trash** apart
