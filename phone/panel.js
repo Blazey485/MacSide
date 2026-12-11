@@ -1322,8 +1322,16 @@
 			setStatusChip(
 				els.chipReach,
 				els.reachText,
-				data.locked === true ? "Locked" : "Unlocked",
-				data.locked === true ? "warn" : "on"
+				data.locked === true
+					? "Locked"
+					: data.locked === false
+						? "Unlocked"
+						: "Mac --",
+				data.locked === true
+					? "warn"
+					: data.locked === false
+						? "on"
+						: ""
 			);
 			if (data.muted === true) {
 				setStatusChip(els.chipVol, els.volText, "Muted", "warn");
@@ -2063,7 +2071,8 @@
 			});
 			state.group =
 				specialIds.indexOf(saved) >= 0 ||
-				state.groups.indexOf(saved) >= 0
+				state.groups.indexOf(saved) >= 0 ||
+				(saved === "Admin" && hasDangerActions())
 					? saved
 					: "@home";
 			normalizeGroup();
