@@ -213,6 +213,7 @@
 		},
 		density: "comfortable",
 		brightnessLevel: 50,
+		brightnessSteps: null,
 		shotUrl: "",
 		statusBusy: false,
 		busy: false,
@@ -619,8 +620,9 @@
 
 	// Brightness sheet: presets + slider. There is no set-level command
 	// on the Mac side; the up/down actions send the macOS brightness
-	// keys (one step per press, saturating at both ends), so drive to
-	// minimum first, then step up to the requested level.
+	// keys (one step per press, saturating at both ends). The phone
+	// tracks the assumed step level, so after a one-time calibrate at
+	// minimum it only presses the difference to the target.
 	var brightnessBusy = false;
 
 	function openBrightness() {
@@ -658,16 +660,42 @@
 		els.brightnessRange.value = String(percent);
 		els.brightnessValue.textContent = percent + "%";
 		setStatus("busy", "Setting brightness to " + percent + "%...");
+		var targetSteps = Math.round((percent / 100) * 16);
 		try {
-			for (var i = 0; i < 20; i++) {
-				await pressBrightnessKey("brightness_down");
+			if (state.brightnessSteps === null) {
+				// Level unknown (no readback from the Mac): calibrate
+				// at minimum once, then step up to the target. Later
+				// changes only press the delta from the tracked level,
+				// so the screen no longer dives to black every time.
+				for (var i = 0; i < 20; i++) {
+					await pressBrightnessKey("brightness_down");
+				}
+				for (var j = 0; j < targetSteps; j++) {
+					await pressBrightnessKey("brightness_up");
+				}
+			} else if (targetSteps > state.brightnessSteps) {
+				for (
+					var up = state.brightnessSteps;
+					up < targetSteps;
+					up++
+				) {
+					await pressBrightnessKey("brightness_up");
+				}
+			} else {
+				for (
+					var down = state.brightnessSteps;
+					down > targetSteps;
+					down--
+				) {
+					await pressBrightnessKey("brightness_down");
+				}
 			}
-			var steps = Math.round((percent / 100) * 16);
-			for (var j = 0; j < steps; j++) {
-				await pressBrightnessKey("brightness_up");
-			}
+			state.brightnessSteps = targetSteps;
 			setStatus("ok", "Brightness set toward " + percent + "%");
 		} catch (err) {
+			// Partway failures lose track of the level; recalibrate
+			// on the next attempt.
+			state.brightnessSteps = null;
 			setStatus(
 				"err",
 				err.message || "Could not set brightness."
