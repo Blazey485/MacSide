@@ -422,6 +422,10 @@
 			"aria-label",
 			els.topFullscreen.title
 		);
+		els.topFullscreen.setAttribute(
+			"aria-pressed",
+			isFullscreen() ? "true" : "false"
+		);
 	}
 
 	// Spectate devices are authenticated by the server as read-only: the
@@ -470,6 +474,11 @@
 		}
 		var onActionSurface =
 			state.group === "@home" || !isSpecialPage(state.group);
+		if (!onActionSurface || state.view.minimal) {
+			// The strip cannot show here (filterbar is hidden), so do
+			// not leave fs-search-open stale behind a hidden button.
+			document.body.classList.remove("fs-search-open");
+		}
 		els.fsSearchBtn.hidden = !(
 			fs &&
 			onActionSurface &&
@@ -5501,6 +5510,7 @@
 		var query = state.filter.trim().toLowerCase();
 		if (query && onActionSurface) {
 			renderSearchResults(query);
+			syncFsBar();
 			return;
 		}
 		els.filterCount.hidden = true;
@@ -7061,6 +7071,7 @@
 		onFullscreenChange
 	);
 	renderFullscreenButton();
+	syncFsBar();
 
 	els.topTerminal.addEventListener("click", openTerminal);
 	els.terminalClose.addEventListener("click", closeTerminal);
