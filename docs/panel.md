@@ -220,7 +220,8 @@ or Terminal. It does not start a new session.
 
 System Settings (menu), Refresh scripts (menu), Find my Mac, Send note (menu),
 Force note (menu), Lock, Wake, Unlock, Wi-Fi, Dark/light,
-Brightness up, Brightness down, Battery (menu), LAN address (menu), Screenshot,
+Brightness (one tile: 0/25/50/75/100 presets plus a slider that sends the
+brightness keys), Battery (menu), LAN address (menu), Screenshot,
 Sleep, Empty trash (menu), Eject disks (menu), Quiet + lock (menu), Focus mode,
 Restart (menu), and Shut down (menu).
 

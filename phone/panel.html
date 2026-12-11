@@ -52,7 +52,7 @@
 		/>
 		<link
 			rel="stylesheet"
-			href="/panel.css?v=9"
+			href="/panel.css?v=10"
 		/>
 	</head>
 	<body>
@@ -1007,6 +1007,86 @@
 		</div>
 
 		<div
+			id="brightnessModal"
+			class="modal"
+			hidden
+		>
+			<div
+				class="sheet"
+				role="dialog"
+				aria-modal="true"
+				aria-labelledby="brightnessTitle"
+			>
+				<h2 id="brightnessTitle">Brightness</h2>
+				<p class="apps-msg">
+					Pick a preset, or drag the slider. This sends the
+					brightness keys, so it steps like F14/F15.
+				</p>
+				<div class="brightness-presets">
+					<button
+						type="button"
+						class="btn ghost brightness-preset"
+						data-brightness="0"
+					>
+						0%
+					</button>
+					<button
+						type="button"
+						class="btn ghost brightness-preset"
+						data-brightness="25"
+					>
+						25%
+					</button>
+					<button
+						type="button"
+						class="btn ghost brightness-preset"
+						data-brightness="50"
+					>
+						50%
+					</button>
+					<button
+						type="button"
+						class="btn ghost brightness-preset"
+						data-brightness="75"
+					>
+						75%
+					</button>
+					<button
+						type="button"
+						class="btn ghost brightness-preset"
+						data-brightness="100"
+					>
+						100%
+					</button>
+				</div>
+				<input
+					id="brightnessRange"
+					class="brightness-range"
+					type="range"
+					min="0"
+					max="100"
+					step="1"
+					value="50"
+					aria-label="Brightness percent"
+				/>
+				<output
+					id="brightnessValue"
+					class="brightness-value"
+					>50%</output
+				>
+				<div class="sheet-actions">
+					<button
+						id="brightnessClose"
+						class="btn primary"
+						type="button"
+					>
+						Done
+					</button>
+				</div>
+			</div>
+		</div>
+
+		<div
 			id="playerModal"
 			class="modal"
 			hidden
@@ -1244,6 +1324,6 @@
 			</div>
 		</div>
 
-		<script src="/panel.js?v=9"></script>
+		<script src="/panel.js?v=10"></script>
 	</body>
 </html>

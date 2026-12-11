@@ -212,6 +212,7 @@
 			hiddenGroups: []
 		},
 		density: "comfortable",
+		brightnessLevel: 50,
 		shotUrl: "",
 		statusBusy: false,
 		busy: false,
@@ -376,6 +377,13 @@
 
 	function isDangerAction(name) {
 		return DANGER_ACTIONS.indexOf(name) >= 0;
+	}
+
+	// The two brightness step actions are replaced in the grid by one
+	// Brightness tile (presets + slider sheet); they stay runnable from
+	// Arrange/search-excluded layouts only via that sheet.
+	function isBrightnessStep(name) {
+		return name === "brightness_up" || name === "brightness_down";
 	}
 
 	function toggleShowAll() {
@@ -606,6 +614,66 @@
 		state.outputPickerResolve = null;
 		if (resolve) {
 			resolve(value === undefined ? null : value);
+		}
+	}
+
+	// Brightness sheet: presets + slider. There is no set-level command
+	// on the Mac side; the up/down actions send the macOS brightness
+	// keys (one step per press, saturating at both ends), so drive to
+	// minimum first, then step up to the requested level.
+	var brightnessBusy = false;
+
+	function openBrightness() {
+		els.brightnessRange.value = String(state.brightnessLevel);
+		els.brightnessValue.textContent = state.brightnessLevel + "%";
+		els.brightnessModal.hidden = false;
+	}
+
+	function closeBrightness() {
+		els.brightnessModal.hidden = true;
+	}
+
+	async function pressBrightnessKey(name) {
+		var data = await api("/action/" + name, {
+			method: "POST",
+			body: JSON.stringify({ text: null })
+		});
+		if (!data.ok) {
+			throw new Error(data.message || "Failed");
+		}
+		await new Promise(function (resolve) {
+			setTimeout(resolve, 40);
+		});
+	}
+
+	async function setBrightness(percent) {
+		if (blockedBySpectate()) {
+			return;
+		}
+		if (brightnessBusy) {
+			return;
+		}
+		brightnessBusy = true;
+		state.brightnessLevel = percent;
+		els.brightnessRange.value = String(percent);
+		els.brightnessValue.textContent = percent + "%";
+		setStatus("busy", "Setting brightness to " + percent + "%...");
+		try {
+			for (var i = 0; i < 20; i++) {
+				await pressBrightnessKey("brightness_down");
+			}
+			var steps = Math.round((percent / 100) * 16);
+			for (var j = 0; j < steps; j++) {
+				await pressBrightnessKey("brightness_up");
+			}
+			setStatus("ok", "Brightness set toward " + percent + "%");
+		} catch (err) {
+			setStatus(
+				"err",
+				err.message || "Could not set brightness."
+			);
+		} finally {
+			brightnessBusy = false;
 		}
 	}
 
@@ -1140,6 +1208,10 @@
 		viewDensity: $("#viewDensity"),
 		viewAll: $("#viewAll"),
 		viewClose: $("#viewClose"),
+		brightnessModal: $("#brightnessModal"),
+		brightnessRange: $("#brightnessRange"),
+		brightnessValue: $("#brightnessValue"),
+		brightnessClose: $("#brightnessClose"),
 		playerModal: $("#playerModal"),
 		playerTrack: $("#playerTrack"),
 		playerList: $("#playerList"),
@@ -2963,6 +3035,7 @@
 				!isHidden(action.name) &&
 				!isPinned(action.name) &&
 				!isDangerAction(action.name) &&
+				!isBrightnessStep(action.name) &&
 				(state.showAll || !isMenuAction(action.name))
 			);
 		});
@@ -3009,6 +3082,21 @@
 
 		if (group === "Media") {
 			els.grid.appendChild(renderNowCard(state.nowPlaying));
+		}
+
+		// One Brightness tile replaces the up/down pair.
+		if (group === "System") {
+			var bright = makePlainTile(
+				"\uD83D\uDD06",
+				"Brightness",
+				"Presets and slider",
+				"System",
+				function () {
+					openBrightness();
+				}
+			);
+			bright.setAttribute("data-action", "@brightness");
+			els.grid.appendChild(bright);
 		}
 
 		// Shortcut first, so adding an app never needs a scroll.
@@ -3075,7 +3163,8 @@
 			!actions.length &&
 			group !== "Media" &&
 			group !== "Send to Mac" &&
-			group !== "Apps"
+			group !== "Apps" &&
+			group !== "System"
 		) {
 			els.grid.appendChild(
 				makeNode(
@@ -3111,6 +3200,7 @@
 		var actions = state.actions.filter(function (action) {
 			if (
 				isHidden(action.name) ||
+				isBrightnessStep(action.name) ||
 				(!isGroupVisible(action.group) && !isPinned(action.name))
 			) {
 				return false;
@@ -6615,6 +6705,33 @@
 		);
 	});
 	els.fsExitBtn.addEventListener("click", toggleFullscreen);
+	els.brightnessClose.addEventListener("click", closeBrightness);
+	els.brightnessModal.addEventListener("click", function (event) {
+		if (event.target === els.brightnessModal) {
+			closeBrightness();
+		}
+	});
+	els.brightnessModal
+		.querySelectorAll(".brightness-preset")
+		.forEach(function (button) {
+			button.addEventListener("click", function () {
+				setBrightness(
+					parseInt(
+						button.getAttribute("data-brightness"),
+						10
+					) || 0
+				);
+			});
+		});
+	els.brightnessRange.addEventListener("input", function () {
+		els.brightnessValue.textContent =
+			els.brightnessRange.value + "%";
+	});
+	els.brightnessRange.addEventListener("change", function () {
+		setBrightness(
+			parseInt(els.brightnessRange.value, 10) || 0
+		);
+	});
 	els.themeBtn.addEventListener("click", openThemePicker);
 	els.themeClose.addEventListener("click", closeThemePicker);
 	els.themeModal.addEventListener("click", function (event) {
@@ -6808,6 +6925,11 @@
 		if (!els.viewModal.hidden && event.key === "Escape") {
 			event.preventDefault();
 			closeView();
+			return;
+		}
+		if (!els.brightnessModal.hidden && event.key === "Escape") {
+			event.preventDefault();
+			closeBrightness();
 			return;
 		}
 		if (!els.playerModal.hidden && event.key === "Escape") {
