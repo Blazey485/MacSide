@@ -15,4 +15,7 @@ if [ -n "${MACSIDE_STATE_DIR:-}" ]; then
 fi
 
 . "$APP_DIR/scripts/ensure-python.sh" || exit 1
-exec "${MACSIDE_PYTHON:-/usr/bin/python3}" "$APP_DIR/macos/server.py" "$@"
+# -u: the Mac app reads our stdout from a pipe, where Python would
+# otherwise block-buffer the startup banner until an unrelated log
+# line happens to flush it, leaving "Server output" empty.
+exec "${MACSIDE_PYTHON:-/usr/bin/python3}" -u "$APP_DIR/macos/server.py" "$@"
