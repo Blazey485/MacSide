@@ -1135,7 +1135,9 @@
 				data.locked === true ? "Locked" : "Unlocked",
 				data.locked === true ? "warn" : "on"
 			);
-			if (typeof data.volume === "number") {
+			if (data.muted === true) {
+				setStatusChip(els.chipVol, els.volText, "Muted", "warn");
+			} else if (typeof data.volume === "number") {
 				setStatusChip(
 					els.chipVol,
 					els.volText,
@@ -1143,20 +1145,6 @@
 				);
 			} else {
 				setStatusChip(els.chipVol, els.volText, "Vol --");
-			}
-			if (typeof data.muted === "boolean") {
-				setStatusChip(
-					els.chipMute,
-					els.muteText,
-					data.muted ? "Muted" : "Sound on",
-					data.muted ? "warn" : ""
-				);
-			} else {
-				setStatusChip(
-					els.chipMute,
-					els.muteText,
-					"Sound --"
-				);
 			}
 			if (typeof data.battery === "number") {
 				var level = data.battery;
@@ -1231,8 +1219,6 @@
 		reachText: $("#reachText"),
 		chipVol: $("#chipVol"),
 		volText: $("#volText"),
-		chipMute: $("#chipMute"),
-		muteText: $("#muteText"),
 		chipBattery: $("#chipBattery"),
 		batteryText: $("#batteryText"),
 		filterInput: $("#filterInput"),
