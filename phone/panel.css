@@ -738,24 +738,48 @@
 
   /* Fullscreen (only via the top-bar fullscreen button): the brand bar
      and the bottom navbar disappear, and search collapses to an icon at
-     the bottom (.fs-bar) which opens the searchbar as a bottom strip. */
+     the bottom (.fs-bar) which opens the searchbar as a bottom strip.
+     Each vendor pseudo-class gets its OWN rule: grouping
+     :-webkit-full-screen with :fullscreen in one selector list makes
+     browsers that lack the WebKit name (Firefox) drop the whole rule,
+     fs-on variant included. */
   html:fullscreen .top,
-  html:fullscreen .bottom-nav,
+  html:fullscreen .bottom-nav {
+    display: none;
+  }
+
   html:-webkit-full-screen .top,
-  html:-webkit-full-screen .bottom-nav,
+  html:-webkit-full-screen .bottom-nav {
+    display: none;
+  }
+
+  html:-moz-full-screen .top,
+  html:-moz-full-screen .bottom-nav {
+    display: none;
+  }
+
   html.fs-on .top,
   html.fs-on .bottom-nav {
     display: none;
   }
 
-  html:fullscreen .filterbar,
-  html:-webkit-full-screen .filterbar,
+  html:fullscreen .filterbar {
+    display: none;
+  }
+
+  html:-webkit-full-screen .filterbar {
+    display: none;
+  }
+
+  html:-moz-full-screen .filterbar {
+    display: none;
+  }
+
   html.fs-on .filterbar {
     display: none;
   }
 
   html:fullscreen body.fs-search-open .filterbar,
-  html:-webkit-full-screen body.fs-search-open .filterbar,
   html.fs-on body.fs-search-open .filterbar {
     display: flex;
     position: fixed;
@@ -768,9 +792,40 @@
     background: var(--bg);
   }
 
+  html:-webkit-full-screen body.fs-search-open .filterbar {
+    display: flex;
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 30;
+    padding: 10px var(--pad-r) calc(10px + env(safe-area-inset-bottom, 0px)) var(--pad-l);
+    border-top: 1px solid var(--line-soft);
+    background: var(--bg);
+  }
+
+  html:-moz-full-screen body.fs-search-open .filterbar {
+    display: flex;
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 30;
+    padding: 10px var(--pad-r) calc(10px + env(safe-area-inset-bottom, 0px)) var(--pad-l);
+    border-top: 1px solid var(--line-soft);
+    background: var(--bg);
+  }
+
   html:fullscreen main,
-  html:-webkit-full-screen main,
   html.fs-on main {
+    padding-bottom: calc(84px + env(safe-area-inset-bottom, 0px));
+  }
+
+  html:-webkit-full-screen main {
+    padding-bottom: calc(84px + env(safe-area-inset-bottom, 0px));
+  }
+
+  html:-moz-full-screen main {
     padding-bottom: calc(84px + env(safe-area-inset-bottom, 0px));
   }
 
@@ -784,8 +839,15 @@
   }
 
   html:fullscreen .fs-bar,
-  html:-webkit-full-screen .fs-bar,
   html.fs-on .fs-bar {
+    display: flex;
+  }
+
+  html:-webkit-full-screen .fs-bar {
+    display: flex;
+  }
+
+  html:-moz-full-screen .fs-bar {
     display: flex;
   }
 
