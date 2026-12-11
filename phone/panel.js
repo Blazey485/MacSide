@@ -2171,7 +2171,18 @@
 
 	async function toggleTerminalSetting() {
 		if (state.role !== "admin") {
-			setStatus("err", "The master token is required for this.");
+			// The footer status line is behind the Settings sheet, so
+			// a setStatus() here would look like nothing happened.
+			var required = "The master token is required for this.";
+			setStatus("err", required);
+			openDialog({
+				title: "Master token required",
+				message:
+					required +
+					"\n\nOnly the master token can turn Run in Terminal on or off. This phone is not signed in with the master token.",
+				ok: "OK",
+				cancel: false
+			});
 			return;
 		}
 		var turningOn = !state.terminal;
@@ -2200,6 +2211,12 @@
 			setStatus("ok", data.message || "Setting saved.");
 		} catch (err) {
 			setStatus("err", err.message);
+			openDialog({
+				title: "Could not save the setting",
+				message: err.message || "Failed",
+				ok: "OK",
+				cancel: false
+			});
 		}
 	}
 
