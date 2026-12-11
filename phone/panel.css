@@ -488,32 +488,6 @@
     margin-right: 10px;
   }
 
-  .dot {
-    flex: none;
-    width: 10px;
-    height: 10px;
-    border-radius: 50%;
-    background: var(--dot);
-    box-shadow: 0 0 0 3px var(--line-faint);
-    margin-left: 10px;
-    transition: background .2s, box-shadow .2s;
-  }
-
-  .dot.ok {
-    background: var(--ok);
-    box-shadow: 0 0 0 3px var(--glow);
-  }
-
-  .dot.err {
-    background: var(--err);
-    box-shadow: 0 0 0 3px var(--glow);
-  }
-
-  .dot.busy {
-    background: var(--warn);
-    box-shadow: 0 0 0 3px var(--glow);
-  }
-
   .header-actions {
     display: flex;
     gap: 8px;

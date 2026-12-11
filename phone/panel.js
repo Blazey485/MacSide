@@ -1234,7 +1234,6 @@
 		themeModal: $("#themeModal"),
 		themeList: $("#themeList"),
 		themeClose: $("#themeClose"),
-		conn: $("#conn"),
 		topFullscreen: $("#topFullscreen"),
 		topTerminal: $("#topTerminal"),
 		lockError: $("#lockError"),
@@ -5519,8 +5518,6 @@
 	function setStatus(kind, text) {
 		els.statusText.textContent = text;
 		els.statusText.className = "status-text " + kind;
-		els.conn.className = "dot " + kind;
-		els.conn.title = text;
 		els.statusTime.textContent =
 			new Date().toLocaleTimeString([], {
 				hour: "2-digit",
