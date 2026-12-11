@@ -54,7 +54,8 @@ A bottom navbar is the primary navigation. It has five items:
 **More → Customize view** is saved per phone.
 
 Turn on **Only pinned + status** to get a screen with a 3-column pinned grid and
-live Mac status. In landscape it uses the whole screen instead of the side rail.
+live Mac status. Landscape uses the same top-bar layout as portrait, stretched
+across the full width.
 
 You can also hide whole groups, such as **Apps**, **System**, and **Media** —
 hidden groups disappear from Home and from search results.

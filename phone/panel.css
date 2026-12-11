@@ -41,7 +41,6 @@
     --tile-h: clamp(104px, 12vw, 130px);
     --tile-pad: 14px 14px 18px;
     --control-h: 48px;
-    --rail-w: 300px;
     --sheet-w: 560px;
     --font-ui: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
     --font-round: ui-rounded, "SF Pro Rounded", var(--font-ui);
@@ -438,8 +437,9 @@
     outline-offset: 2px;
   }
 
-  /* On phones the two wrappers disappear and #app is one flex column, exactly
-     like before. On wide or landscape screens they become two panes. */
+  /* The two wrappers always disappear: #app is one flex column (top bar,
+     then scrolling content, then the bottom nav) in portrait and landscape
+     alike, so the full width is always available to the tiles. */
   #app {
     height: 100%;
     display: flex;
@@ -2905,67 +2905,6 @@
     }
   }
 
-  /* Two panes: a control rail on the left, search and tiles on the right.
-     Used on tablets/desktops in landscape and on phones turned sideways. */
-  @media (min-width: 1000px) and (min-height: 521px),
-  (min-width: 560px) and (max-height: 520px) and (orientation: landscape) {
-    :root {
-      --rail-w: clamp(248px, 28vw, 340px);
-      --maxw: 1400px;
-    }
-
-    #app {
-      display: grid;
-      grid-template-columns: var(--rail-w) minmax(0, 1fr);
-      grid-template-rows: minmax(0, 1fr);
-    }
-
-    .deck-rail {
-      display: flex;
-      flex-direction: column;
-      min-height: 0;
-      overflow-y: auto;
-      overscroll-behavior: contain;
-      scrollbar-width: thin;
-      scrollbar-color: var(--line-strong) transparent;
-      background: var(--surface-2);
-      border-right: 1px solid var(--line-soft);
-      padding-bottom: calc(16px + env(safe-area-inset-bottom, 0px));
-      --pad-l: max(var(--gutter), env(safe-area-inset-left, 0px));
-      --pad-r: var(--gutter);
-    }
-
-    .deck-stage {
-      display: flex;
-      flex-direction: column;
-      min-width: 0;
-      min-height: 0;
-      padding-top: env(safe-area-inset-top, 0px);
-      --pad-l: max(var(--gutter), calc((100% - var(--maxw)) / 2));
-    }
-
-    .quick {
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-    }
-
-    .quick-btn {
-      min-height: 56px;
-    }
-
-    .status-strip {
-      flex-wrap: wrap;
-      overflow: visible;
-    }
-
-    .status-chip {
-      background: var(--surface);
-    }
-
-    footer {
-      background: transparent;
-    }
-  }
-
   /* Landscape phones: very little height, so tighten everything. */
   @media (max-height: 520px) and (orientation: landscape) {
     :root {
@@ -2978,6 +2917,25 @@
 
     .brand {
       font-size: 1.0625rem;
+    }
+
+    /* Top-bar layout in landscape: keep the stacked chrome slim so the
+       tile area still gets most of the short height. */
+    .top {
+      padding-bottom: 2px;
+    }
+
+    .tabs {
+      padding-top: 2px;
+      padding-bottom: 6px;
+    }
+
+    .tab {
+      min-height: 44px;
+    }
+
+    .filterbar {
+      padding-bottom: 6px;
     }
 
     .deck-rail .quick-btn {
@@ -3023,7 +2981,6 @@
     :root {
       --maxw: 1560px;
       --tile-min: 200px;
-      --rail-w: 360px;
     }
 
     .action .lbl {
@@ -3035,27 +2992,6 @@
     :root {
       --maxw: 1900px;
       --tile-min: 230px;
-      --rail-w: 400px;
-    }
-  }
-
-  /* In landscape, minimal mode drops the side rail and uses the whole screen. */
-  @media (min-width: 1000px) and (min-height: 521px),
-  (min-width: 560px) and (max-height: 520px) and (orientation: landscape) {
-    #app.minimal-view {
-      grid-template-columns: minmax(0, 1fr);
-      grid-template-rows: minmax(0, 1fr) auto;
-    }
-
-    #app.minimal-view .deck-rail {
-      border-right: 0;
-      background: transparent;
-      overflow: hidden;
-    }
-
-    #app.minimal-view .deck-stage {
-      min-height: 0;
-      padding-top: 0;
     }
   }
 
