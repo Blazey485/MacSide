@@ -215,7 +215,7 @@
 		systemInfo: null,
 		clips: [],
 		status: null,
-		clockTimer: null,
+		systemTimer: null,
 		role: "",
 		deviceStatus: "",
 		crypto: null,
@@ -3639,6 +3639,11 @@
 			})
 		);
 		links.appendChild(
+			pageButton("🌡️ Mac stats", "ghost", function () {
+				selectPage("@system");
+			})
+		);
+		links.appendChild(
 			pageButton("\uD83D\uDD14 Ping Mac", "primary", function () {
 				var ping = findAction("ping_mac");
 				if (ping) {
@@ -4615,13 +4620,25 @@
 		return row;
 	}
 
+	function stopSystemTimer() {
+		if (state.systemTimer) {
+			clearInterval(state.systemTimer);
+			state.systemTimer = null;
+		}
+	}
+
+	// Live hardware dashboard: CPU/RAM/disk/uptime plus SMC temperatures
+	// and fans. Polls /system-info every 5 s while this page is open
+	// (renderGrid stops the timer on any navigation; a failed tick keeps
+	// the last good numbers instead of blanking the page).
 	async function renderSystemPage() {
+		stopSystemTimer();
 		clear(els.grid);
 		els.grid.appendChild(
 			pageHero(
-				"At a glance",
-				"Mac system",
-				"Read-only numbers from this Mac. Tap Refresh for a new snapshot.",
+				"Live",
+				"Mac stats",
+				"CPU, memory, temperatures, disk and fans — refreshing live while this page is open.",
 				[
 					pageButton("Refresh", "ghost", function () {
 						renderSystemPage();
@@ -4630,12 +4647,18 @@
 			)
 		);
 		var target = state.group;
-		try {
-			var info = await api("/system-info");
-			if (state.group !== target) {
-				return;
-			}
-			state.systemInfo = info;
+		var body = makeNode("div");
+		els.grid.appendChild(body);
+		var busy = false;
+
+		function tempText(value) {
+			return typeof value === "number"
+				? Math.round(value) + "°C"
+				: "--";
+		}
+
+		function fill(info) {
+			clear(body);
 			var load = Array.isArray(info.cpu_load)
 				? info.cpu_load.join(" / ")
 				: "";
@@ -4646,6 +4669,26 @@
 					(info.cpu_percent || 0) + "%",
 					(info.cpu_cores || 0) + " cores, load " + load,
 					info.cpu_percent
+				)
+			);
+			grid.appendChild(
+				statCard(
+					"CPU temp",
+					tempText(info.cpu_temp_c),
+					info.cpu_temp_c == null
+						? "No sensor reading"
+						: "processor average",
+					null
+				)
+			);
+			grid.appendChild(
+				statCard(
+					"GPU temp",
+					tempText(info.gpu_temp_c),
+					info.gpu_temp_c == null
+						? "No sensor reading"
+						: "graphics average",
+					null
 				)
 			);
 			grid.appendChild(
@@ -4672,7 +4715,22 @@
 					null
 				)
 			);
-			els.grid.appendChild(grid);
+			if (
+				Array.isArray(info.fans_rpm) &&
+				info.fans_rpm.length
+			) {
+				grid.appendChild(
+					statCard(
+						"Fan",
+						Math.round(info.fans_rpm[0]) + " RPM",
+						info.fans_rpm.length > 1
+							? info.fans_rpm.length + " fans"
+							: "fan speed",
+						null
+					)
+				);
+			}
+			body.appendChild(grid);
 
 			var details = makeNode("div", "page-card");
 			details.appendChild(infoRow("macOS", info.macos));
@@ -4695,18 +4753,69 @@
 						: "No battery"
 				)
 			);
-			els.grid.appendChild(details);
-		} catch (err) {
-			if (state.group === target) {
-				els.grid.appendChild(
-					makeNode(
-						"div",
-						"page-card",
-						"Could not read system info: " +
-							(err.message || "unknown error")
-					)
-				);
+			details.appendChild(
+				infoRow("Wired memory", fmtBytes(info.memory_wired))
+			);
+			details.appendChild(
+				infoRow(
+					"Compressed memory",
+					fmtBytes(info.memory_compressed)
+				)
+			);
+			details.appendChild(
+				infoRow("Free memory", fmtBytes(info.memory_free))
+			);
+			details.appendChild(
+				infoRow(
+					"Swap used",
+					(info.memory_swap_used
+						? fmtBytes(info.memory_swap_used)
+						: "0 MB") +
+						(info.memory_swap_total
+							? " of " +
+								fmtBytes(info.memory_swap_total)
+							: "")
+				)
+			);
+			body.appendChild(details);
+		}
+
+		async function refresh() {
+			if (
+				busy ||
+				state.group !== target ||
+				els.app.hidden ||
+				document.visibilityState === "hidden"
+			) {
+				return;
 			}
+			busy = true;
+			try {
+				var info = await api("/system-info");
+				if (state.group !== target) {
+					return;
+				}
+				state.systemInfo = info;
+				fill(info);
+			} catch (err) {
+				if (state.group === target && !body.firstChild) {
+					body.appendChild(
+						makeNode(
+							"div",
+							"page-card",
+							"Could not read system info: " +
+								(err.message || "unknown error")
+						)
+					);
+				}
+			} finally {
+				busy = false;
+			}
+		}
+
+		await refresh();
+		if (state.group === target && !els.app.hidden) {
+			state.systemTimer = setInterval(refresh, 5000);
 		}
 	}
 
@@ -5792,10 +5901,7 @@
 	}
 
 	function renderGrid() {
-		if (state.clockTimer) {
-			clearInterval(state.clockTimer);
-			state.clockTimer = null;
-		}
+		stopSystemTimer();
 		normalizeGroup();
 		applyViewState();
 		clear(els.grid);

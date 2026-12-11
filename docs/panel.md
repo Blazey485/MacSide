@@ -337,8 +337,12 @@ items. The rest live on the **More** page.
   **Write a note** sends a short message, trimmed to 180 characters, as one argv
   item to AppleScript. Nothing is unlocked or changed.
 
-- **System:** read-only CPU load, memory, disk, uptime, macOS version, computer
-  name, LAN IP, audio output, and battery. Cached for 10 seconds.
+- **System:** read-only live CPU load, CPU/GPU temperatures, fan speeds (when
+  the Mac has fans), memory with wired/compressed/free/swap breakdown, disk,
+  uptime, macOS version, computer name, LAN IP, audio output, and battery.
+  The page refreshes every 5 seconds while open (also under **Mac stats** on
+  Home); temperatures come from the SMC and show `--` when no sensor can be
+  read. Cached for 5 seconds.
 
 - **Clips:** save short notes on the Mac, up to 10 of them at 2000 characters
   each, and copy any of them back to the Mac clipboard with one tap.
@@ -391,8 +395,8 @@ no-Rex behavior, a connection checklist, and everyday tips.
 `GET /now-playing` powers the Media card with state, title, artist, album,
 position, and duration.
 
-`/audio-outputs` powers Sound. `/system-info` powers System, including CPU
-cores, volume, and mute. `/clipboard` powers Clips.
+`/audio-outputs` powers Sound. `/system-info` powers System (Mac stats),
+including CPU cores, temperatures, volume, and mute. `/clipboard` powers Clips.
 
 New phones get a full-screen Home Screen shortcut through
 `phone/manifest.webmanifest`, plus the Apple mobile web-app meta tags.
