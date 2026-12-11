@@ -899,12 +899,7 @@
 		});
 		setTimeout(function () {
 			if (els.statusText.textContent === text) {
-				setStatus(
-					state.token ? "ok" : "",
-					state.token
-						? "Connected to " + window.location.host
-						: "Ready"
-				);
+				setStatus(state.token ? "ok" : "", "Ready");
 			}
 		}, 6000);
 	}
@@ -1641,10 +1636,7 @@
 			renderQuick();
 			renderNav();
 			renderGrid();
-			setStatus(
-				"ok",
-				"Connected to " + window.location.host
-			);
+			setStatus("ok", "Ready");
 			startStatusPolling();
 			return true;
 		} catch (err) {

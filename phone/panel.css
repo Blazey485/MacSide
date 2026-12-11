@@ -1078,14 +1078,12 @@
     font-variant-numeric: tabular-nums;
   }
 
-  .deck-rail > footer:not(.credit-footer) {
+  .deck-rail > footer {
     padding-bottom: 6px;
   }
 
-  footer.credit-footer {
-    display: block;
-    padding-top: 8px;
-    padding-bottom: calc(8px + env(safe-area-inset-bottom, 0px));
+  .settings-credit {
+    margin: 18px 0 2px;
     color: var(--muted-dim);
     font-size: 0.6875rem;
     line-height: 1.45;
@@ -1093,7 +1091,7 @@
     overflow-wrap: anywhere;
   }
 
-  footer.credit-footer span {
+  .settings-credit span {
     display: block;
   }
 
