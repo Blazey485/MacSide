@@ -6972,6 +6972,21 @@
 			navigator.serviceWorker
 				.register("/sw.js", { scope: "/" })
 				.catch(function () {});
+			var reloaded = false;
+			navigator.serviceWorker.addEventListener(
+				"controllerchange",
+				function () {
+					if (reloaded) {
+						return;
+					}
+					reloaded = true;
+					// A new service worker took control: reload once
+					// so the new shell runs instead of the old panel.
+					if (document.visibilityState === "visible") {
+						window.location.reload();
+					}
+				}
+			);
 		} catch (err) {}
 	}
 	registerServiceWorker();
