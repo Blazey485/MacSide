@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Compose provides the UI; this theme only sets the window backdrop
+         (panel "standard" background #090d12) before first frame. -->
+    <style name="Theme.MacSide" parent="@android:style/Theme.Material.NoActionBar">
+        <item name="android:windowBackground">#090d12</item>
+        <item name="android:statusBarColor">#090d12</item>
+        <item name="android:navigationBarColor">#090d12</item>
+    </style>
+</resources>

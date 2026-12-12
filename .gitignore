@@ -31,3 +31,13 @@ MacSide.app/
 
 # Local planning notes (kept on this Mac only, never pushed)
 ux-plan.md
+
+# Android companion (android/): build outputs and signing material are
+# never committed; dist/*.apk is a locally built sideload artifact.
+android/.gradle/
+android/build/
+android/app/build/
+android/local.properties
+*.keystore
+*.jks
+dist/*.apk
