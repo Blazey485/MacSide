@@ -22,6 +22,7 @@ Everything you can change is in the ACTIONS block. Restart after editing.
 
 import argparse
 import base64
+import ctypes
 import errno
 import gzip
 import hashlib
@@ -36,6 +37,7 @@ import signal
 import shutil
 import socket
 import ssl
+import struct
 import subprocess
 import sys
 import threading
@@ -3364,7 +3366,317 @@ def now_playing():
     )
 
 
-_INFO_TTL = 10.0
+# ---------------------------------------------------------------------------
+# SMC temperature / fan sensors (read-only)
+#
+# powermetrics needs root, so temps come from the AppleSMC user client
+# instead: opened once, sensor keys discovered once, then plain reads.
+# Apple Silicon exposes float ("flt ") keys (Tp*/Te* CPU clusters, Tg* GPU);
+# Intel Macs expose sp78 keys (TC*). Only read commands are ever sent
+# (key-info / read-bytes / key-at-index). Any failure degrades to
+# None/[] so the panel shows "--" instead of an invented number.
+# ---------------------------------------------------------------------------
+
+_SMC_SELECTOR = 2  # SMC user-client "handle event" selector
+_SMC_CMD_READ_BYTES = 5
+_SMC_CMD_KEY_AT_INDEX = 8
+_SMC_CMD_KEY_INFO = 9
+_SMC_MAX_TEMP_C = 120.0
+
+_smc_lock = threading.Lock()
+_smc_reader = None
+_smc_unavailable = False
+
+
+class _SmcVers(ctypes.Structure):
+    _fields_ = [
+        ("major", ctypes.c_uint8),
+        ("minor", ctypes.c_uint8),
+        ("build", ctypes.c_uint8),
+        ("reserved", ctypes.c_uint8),
+        ("release", ctypes.c_uint16),
+    ]
+
+
+class _SmcPLimit(ctypes.Structure):
+    _fields_ = [
+        ("version", ctypes.c_uint16),
+        ("length", ctypes.c_uint16),
+        ("cpu", ctypes.c_uint32),
+        ("gpu", ctypes.c_uint32),
+        ("mem", ctypes.c_uint32),
+    ]
+
+
+class _SmcKeyInfo(ctypes.Structure):
+    _fields_ = [
+        ("data_size", ctypes.c_uint32),
+        ("data_type", ctypes.c_uint32),
+        ("data_attributes", ctypes.c_uint8),
+    ]
+
+
+class _SmcKeyData(ctypes.Structure):
+    _fields_ = [
+        ("key", ctypes.c_uint32),
+        ("vers", _SmcVers),
+        ("p_limit_data", _SmcPLimit),
+        ("key_info", _SmcKeyInfo),
+        ("result", ctypes.c_uint8),
+        ("status", ctypes.c_uint8),
+        ("data8", ctypes.c_uint8),
+        ("data32", ctypes.c_uint32),
+        ("bytes", ctypes.c_uint8 * 32),
+    ]
+
+
+def _smc_fourcc(text):
+    return int.from_bytes(text.encode("ascii"), "big")
+
+
+class _SmcReader:
+    """One AppleSMC connection plus the temperature/fan keys found on it."""
+
+    def __init__(self):
+        self._io = ctypes.CDLL(
+            "/System/Library/Frameworks/IOKit.framework/IOKit"
+        )
+        io = self._io
+        io.IOServiceMatching.restype = ctypes.c_void_p
+        io.IOServiceMatching.argtypes = [ctypes.c_char_p]
+        io.IOServiceGetMatchingServices.argtypes = [
+            ctypes.c_uint32,
+            ctypes.c_void_p,
+            ctypes.POINTER(ctypes.c_uint32),
+        ]
+        io.IOIteratorNext.restype = ctypes.c_uint32
+        io.IOIteratorNext.argtypes = [ctypes.c_uint32]
+        io.IORegistryEntryGetName.argtypes = [
+            ctypes.c_uint32,
+            ctypes.c_char_p,
+        ]
+        io.IOServiceOpen.argtypes = [
+            ctypes.c_uint32,
+            ctypes.c_uint32,
+            ctypes.c_uint32,
+            ctypes.POINTER(ctypes.c_uint32),
+        ]
+        io.IOObjectRelease.argtypes = [ctypes.c_uint32]
+        io.IOConnectCallStructMethod.argtypes = [
+            ctypes.c_uint32,
+            ctypes.c_uint32,
+            ctypes.c_void_p,
+            ctypes.c_size_t,
+            ctypes.c_void_p,
+            ctypes.POINTER(ctypes.c_size_t),
+        ]
+        self._conn = self._open()
+        self._info_cache = {}
+        self._cpu_keys = []
+        self._cpu_fallback_keys = []
+        self._gpu_keys = []
+        self._fan_keys = []
+        self._discover()
+
+    def _open(self):
+        io = self._io
+        iterator = ctypes.c_uint32(0)
+        matching = io.IOServiceMatching(b"AppleSMC")
+        if (
+            io.IOServiceGetMatchingServices(
+                0, matching, ctypes.byref(iterator)
+            )
+            != 0
+        ):
+            raise OSError("AppleSMC service not found")
+        conn = None
+        fallback = None
+        try:
+            task = ctypes.CDLL(None).mach_task_self()
+            while True:
+                device = io.IOIteratorNext(iterator.value)
+                if not device:
+                    break
+                name = ctypes.create_string_buffer(128)
+                io.IORegistryEntryGetName(device, name)
+                if name.value == b"AppleSMCKeysEndpoint":
+                    handle = ctypes.c_uint32(0)
+                    if (
+                        io.IOServiceOpen(
+                            device, task, 0, ctypes.byref(handle)
+                        )
+                        == 0
+                    ):
+                        conn = handle.value
+                    io.IOObjectRelease(device)
+                    break
+                if fallback is None:
+                    fallback = device  # Intel: open AppleSMC itself
+                else:
+                    io.IOObjectRelease(device)
+            if conn is None and fallback is not None:
+                handle = ctypes.c_uint32(0)
+                if io.IOServiceOpen(fallback, task, 0, ctypes.byref(handle)) == 0:
+                    conn = handle.value
+                io.IOObjectRelease(fallback)
+                fallback = None
+        finally:
+            if fallback is not None:
+                io.IOObjectRelease(fallback)
+            io.IOObjectRelease(iterator.value)
+        if conn is None:
+            raise OSError("AppleSMC endpoint not found")
+        return conn
+
+    def _call(self, payload):
+        out = _SmcKeyData()
+        out_size = ctypes.c_size_t(ctypes.sizeof(_SmcKeyData))
+        status = self._io.IOConnectCallStructMethod(
+            self._conn,
+            _SMC_SELECTOR,
+            ctypes.byref(payload),
+            ctypes.sizeof(_SmcKeyData),
+            ctypes.byref(out),
+            ctypes.byref(out_size),
+        )
+        if status != 0 or out.result != 0:
+            raise OSError("SMC call failed (%s/%s)" % (status, out.result))
+        return out
+
+    def _key_info(self, key_id):
+        cached = self._info_cache.get(key_id)
+        if cached is not None:
+            return cached
+        out = self._call(
+            _SmcKeyData(key=key_id, data8=_SMC_CMD_KEY_INFO)
+        )
+        self._info_cache[key_id] = out.key_info
+        return out.key_info
+
+    def _read(self, key):
+        """(data_type, bytes) for a key, or None when unreadable."""
+        try:
+            key_id = _smc_fourcc(key)
+            info = self._key_info(key_id)
+            out = self._call(
+                _SmcKeyData(
+                    key=key_id,
+                    data8=_SMC_CMD_READ_BYTES,
+                    key_info=info,
+                )
+            )
+            data_type = info.data_type.to_bytes(4, "big").decode(
+                "ascii", "replace"
+            )
+            return data_type, bytes(out.bytes[: info.data_size])
+        except OSError:
+            return None
+
+    def _value(self, key):
+        """Sensor value as a float (flt / sp78 encodings), or None."""
+        read = self._read(key)
+        if read is None:
+            return None
+        data_type, data = read
+        try:
+            if data_type == "flt " and len(data) == 4:
+                return struct.unpack("<f", data)[0]
+            if data_type == "sp78" and len(data) == 2:
+                return struct.unpack(">h", data)[0] / 256.0
+        except struct.error:
+            return None
+        return None
+
+    def _discover(self):
+        count_read = self._read("#KEY")
+        if count_read is None:
+            return
+        _, data = count_read
+        if len(data) != 4:
+            return
+        count = int.from_bytes(data, "big")
+        for index in range(count):
+            try:
+                out = self._call(
+                    _SmcKeyData(
+                        data8=_SMC_CMD_KEY_AT_INDEX, data32=index
+                    )
+                )
+            except OSError:
+                continue
+            name = out.key.to_bytes(4, "big").decode("ascii", "replace")
+            if name.startswith("Tg"):
+                self._gpu_keys.append(name)
+            elif name.startswith(("Tp", "Te")):
+                self._cpu_keys.append(name)
+            elif name.startswith("TC"):
+                self._cpu_fallback_keys.append(name)
+            elif (
+                len(name) == 4
+                and name[0] == "F"
+                and name[1].isdigit()
+                and name[2:] == "Ac"
+            ):
+                self._fan_keys.append(name)
+
+    @staticmethod
+    def _average(values):
+        valid = [v for v in values if v is not None and 0.0 < v <= _SMC_MAX_TEMP_C]
+        if not valid:
+            return None
+        return round(sum(valid) / len(valid), 1)
+
+    def readings(self):
+        """(cpu_c, gpu_c, [fan_rpm]) — averages of the discovered sensors."""
+        cpu = self._average(self._value(key) for key in self._cpu_keys)
+        if cpu is None:
+            cpu = self._average(
+                self._value(key) for key in self._cpu_fallback_keys
+            )
+        gpu = self._average(self._value(key) for key in self._gpu_keys)
+        fans = []
+        for key in self._fan_keys:
+            rpm = self._value(key)
+            if rpm is not None and 0 < rpm <= 20000:
+                fans.append(int(round(rpm)))
+        return cpu, gpu, fans
+
+
+def _smc_temperatures():
+    """Best-effort (cpu_c, gpu_c, fan_rpm) from the SMC. Never raises."""
+    global _smc_reader, _smc_unavailable
+    if _smc_unavailable:
+        return None, None, []
+    with _smc_lock:
+        try:
+            if _smc_reader is None:
+                _smc_reader = _SmcReader()
+            return _smc_reader.readings()
+        except Exception:
+            # A failed open/discovery will not fix itself; do not retry
+            # (and re-enumerate thousands of keys) on every refresh.
+            if _smc_reader is None:
+                _smc_unavailable = True
+            return None, None, []
+
+
+def _read_swap_usage():
+    """(total, used) swap bytes from sysctl; (0, 0) when unavailable."""
+    raw = short_output(
+        ["/usr/sbin/sysctl", "-n", "vm.swapusage"], timeout=2
+    ) or ""
+    found = {}
+    for label in ("total", "used"):
+        match = re.search(label + r"\s*=\s*([\d.]+)([KMG])", raw)
+        if match:
+            unit = {"K": 1024, "M": 1024**2, "G": 1024**3}[match.group(2)]
+            found[label] = int(float(match.group(1)) * unit)
+    return found.get("total", 0), found.get("used", 0)
+
+
+# 5 s: the phone's System page polls while open and vm_stat is one cheap
+# spawn per refresh (single-flight, like the other snapshots).
+_INFO_TTL = 5.0
 _info_cache = {"at": 0.0, "data": None}
 _info_lock = threading.Lock()
 _info_gate = threading.Lock()
@@ -3460,6 +3772,7 @@ def _read_system_info():
         ("Pages inactive:", "inactive"),
         ("Pages speculative:", "speculative"),
         ("Pages wired down:", "wired"),
+        ("Pages occupied by compressor:", "compressed"),
     ):
         found = re.search(re.escape(key) + r"\s+(\d+)", vm)
         pages[name] = int(found.group(1)) if found else 0
@@ -3474,6 +3787,14 @@ def _read_system_info():
     if memory_total <= 0:
         memory_total = memory_used or 1
     memory_percent = max(0, min(100, int(round(memory_used / memory_total * 100))))
+    # Breakdown for the panel's detail rows. "Free" here is pages usable
+    # right away (free + speculative); inactive pages are cache-like and
+    # already counted in memory_used above.
+    memory_free = (pages["free"] + pages["speculative"]) * page_size
+    memory_wired = pages["wired"] * page_size
+    memory_compressed = pages.get("compressed", 0) * page_size
+    swap_total, swap_used = _read_swap_usage()
+    cpu_temp_c, gpu_temp_c, fans_rpm = _smc_temperatures()
 
     try:
         disk = shutil.disk_usage(Path.home())
@@ -3498,6 +3819,14 @@ def _read_system_info():
         "memory_used": memory_used,
         "memory_total": memory_total,
         "memory_percent": memory_percent,
+        "memory_free": memory_free,
+        "memory_wired": memory_wired,
+        "memory_compressed": memory_compressed,
+        "memory_swap_total": swap_total,
+        "memory_swap_used": swap_used,
+        "cpu_temp_c": cpu_temp_c,
+        "gpu_temp_c": gpu_temp_c,
+        "fans_rpm": fans_rpm,
         "disk_total": disk_total,
         "disk_used": disk_used,
         "disk_free": disk_free,

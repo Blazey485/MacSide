@@ -265,7 +265,7 @@ the same tab.
   admin-only actions cannot be included) and **Backup** (a private copy after
   every change) up front. **All panels**
   holds **Sound** (audio outputs and volume), **Find** (ping or a short note),
-  **System** (CPU/memory/disk/uptime), **Clips** (short notes on the Mac),
+  **System** (live CPU/memory/temperatures/fans/disk/uptime), **Clips** (short notes on the Mac),
   **Stats** (most-used buttons), and **History** (recent runs). Home is the
   landing page. Do not save passwords in Clips.
 - The **Help** button on the bottom bar opens the setup guide as a popup.

@@ -78,7 +78,7 @@ every POST that changes or runs something is `403`), and **Admin/master**
 | `GET` | `/status` | online, volume, muted, battery, charging |
 | `GET` | `/now-playing` | Spotify/Music state, title, artist, album, position, duration |
 | `GET` | `/audio-outputs` | current output + exact output names |
-| `GET` | `/system-info` | CPU cores/load, memory, disk, uptime, IP, volume, mute, battery |
+| `GET` | `/system-info` | CPU cores/load/temps, GPU temp, fan speeds, memory (+ wired/compressed/free/swap), disk, uptime, IP, volume, mute, battery |
 | `GET` | `/clipboard` | saved phone clips (newest first) |
 | `POST` | `/clipboard` | `{text}` save clip, max 10 × 2000 chars |
 | `POST` | `/file` | `{name,data}` (base64) save a file to `~/Downloads/sent from phone/`, max 10 MB |

@@ -125,6 +125,32 @@ check("stale snapshot served while a refresh is in flight",
 server.short_output = original_short_output
 
 # ---------------------------------------------------------------------------
+# 1b. /system-info snapshot fields (temps are best-effort SMC reads:
+# present always, a sane number or None depending on the machine)
+# ---------------------------------------------------------------------------
+print("1b. system-info fields")
+info = server.system_info()
+check("system-info carries temp/fan fields",
+      "cpu_temp_c" in info and "gpu_temp_c" in info
+      and isinstance(info.get("fans_rpm"), list),
+      "keys %r" % sorted(info.keys()))
+for _field in ("cpu_temp_c", "gpu_temp_c"):
+    _value = info.get(_field)
+    check("system-info %s is sane or None" % _field,
+          _value is None
+          or (isinstance(_value, (int, float)) and 0 < _value <= 120),
+          "got %r" % (_value,))
+check("system-info memory breakdown fields",
+      all(isinstance(info.get(k), int) and info.get(k) >= 0
+          for k in ("memory_free", "memory_wired",
+                    "memory_compressed", "memory_swap_total",
+                    "memory_swap_used")),
+      "got %r" % {k: info.get(k) for k in
+                  ("memory_free", "memory_wired",
+                   "memory_compressed", "memory_swap_total",
+                   "memory_swap_used")})
+
+# ---------------------------------------------------------------------------
 # 2. Debounced auto-backup
 # ---------------------------------------------------------------------------
 print("2. debounced auto-backup")
