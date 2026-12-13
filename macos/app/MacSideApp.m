@@ -9,39 +9,29 @@
 #import <dlfcn.h>
 #import <ServiceManagement/ServiceManagement.h>
 #import <UserNotifications/UserNotifications.h>
+#import "appdelegate.h"
 
 // Native MacSide control panel. The Python server and all project files live
 // inside this app bundle under Resources/MacSide. User state lives in
 // ~/Library/Application Support/MacSide/state so updates never erase it.
 
-static NSString *const MacSideMacThemeDefaultsKey = @"MacSideTheme";
-static NSString *const MacSidePhoneThemeDefaultsKey = @"MacSidePhoneTheme";
-static NSString *const MacSideSafeNetworksKey = @"MacSideSafeNetworks";
-static NSString *const MacSideAutoStartSafeWiFiKey = @"MacSideAutoStartSafeWiFi";
-static NSString *const MacSideAutomationGrantedKey = @"MacSideAutomationGranted";
-static NSString *const MacSideLocationGrantedKey = @"MacSideLocationGranted";
-static NSString *const MacSideBluetoothGrantedKey = @"MacSideBluetoothGranted";
+NSString *const MacSideMacThemeDefaultsKey = @"MacSideTheme";
+NSString *const MacSidePhoneThemeDefaultsKey = @"MacSidePhoneTheme";
+NSString *const MacSideSafeNetworksKey = @"MacSideSafeNetworks";
+NSString *const MacSideAutoStartSafeWiFiKey = @"MacSideAutoStartSafeWiFi";
+NSString *const MacSideAutomationGrantedKey = @"MacSideAutomationGranted";
+NSString *const MacSideLocationGrantedKey = @"MacSideLocationGranted";
+NSString *const MacSideBluetoothGrantedKey = @"MacSideBluetoothGranted";
 // Views tagged with this identifier are themed as raised cards (see
 // applyThemeToView:): control background, line border, rounded corners.
-static NSString *const MacSideCardIdentifier = @"MacSideCard";
+NSString *const MacSideCardIdentifier = @"MacSideCard";
 // Scroll views tagged with this identifier are themed as sunken log panels.
-static NSString *const MacSideLogPanelIdentifier = @"MacSideLogPanel";
+NSString *const MacSideLogPanelIdentifier = @"MacSideLogPanel";
 // Rows tagged with this identifier switch to a vertical layout at narrow widths.
-static NSString *const MacSideWrappableRowIdentifier = @"MacSideWrappableRow";
-static NSArray<NSString *> *MacSideThemeOrder;
-static NSDictionary<NSString *, NSDictionary *> *MacSideThemes;
-static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
+NSString *const MacSideWrappableRowIdentifier = @"MacSideWrappableRow";
 
 // Buttons and pickers show a pointing hand on hover so it is obvious they are
 // clickable, including the borderless theme cards.
-@interface MacSideButton : NSButton
-// Title colors set by the theme walk: white on dark control backgrounds, the
-// palette text color on the light theme (white on its pale control color
-// would be invisible); disabled buttons use the palette muted color so they
-// stay readable instead of ghosting out. Defaults before any theme applies.
-@property (nonatomic, strong) NSColor *macSideTitleColor;
-@property (nonatomic, strong) NSColor *macSideDisabledTitleColor;
-@end
 
 @implementation MacSideButton
 // Let the first click on an inactive window both activate it and press the
@@ -108,8 +98,6 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
 // flipped document, Auto Layout growth adds content downward from a stable
 // origin at (0, 0), so the scroll-to-top on tab selection cannot strand the
 // first rows above the viewport (the clipped-top bug with unflipped docs).
-@interface MacSideFlippedView : NSView
-@end
 
 @implementation MacSideFlippedView
 - (BOOL)isFlipped {
@@ -117,8 +105,6 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
 }
 @end
 
-@interface MacSidePopUpButton : NSPopUpButton
-@end
 
 @implementation MacSidePopUpButton
 - (BOOL)acceptsFirstMouse:(NSEvent *)event {
@@ -134,9 +120,6 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
 }
 @end
 
-@interface MacSideDropButton : MacSideButton <NSDraggingDestination>
-@property (nonatomic, copy) void (^dropHandler)(NSArray<NSURL *> *urls);
-@end
 
 @implementation MacSideDropButton
 
@@ -182,175 +165,6 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
 
 @end
 
-@interface MacSideAppDelegate : NSObject <NSApplicationDelegate, NSWindowDelegate, NSTabViewDelegate, NSTableViewDataSource, NSTableViewDelegate, NSControlTextEditingDelegate, NSTextFieldDelegate, NSPopoverDelegate>
-
-@property (nonatomic, strong) NSWindow *window;
-@property (nonatomic, strong) NSTabView *tabs;
-@property (nonatomic) BOOL clampingWindowFrame;
-@property (nonatomic) BOOL didInitialClamp;
-
-@property (nonatomic, strong) NSTextField *headerStatus;
-@property (nonatomic, strong) NSTextField *portField;
-@property (nonatomic, strong) NSButton *startButton;
-@property (nonatomic, strong) NSButton *stopButton;
-@property (nonatomic) BOOL serverStarting;
-
-@property (nonatomic, strong) NSTextField *serverStatus;
-@property (nonatomic, strong) NSTextField *serverStatusDetail;
-@property (nonatomic, strong) NSTextField *setupURLField;
-@property (nonatomic, strong) NSTextField *tokenField;
-@property (nonatomic, strong) NSButton *revealButton;
-@property (nonatomic, strong) NSImageView *qrView;
-@property (nonatomic, strong) NSTextView *logView;
-@property (nonatomic) BOOL logFollowTail;
-@property (nonatomic, strong) NSButton *logFollowButton;
-// Server output can arrive before the window (and its log view) is built on
-// first open; this keeps the missed lines so the log can start out full.
-@property (nonatomic, strong) NSMutableString *serverLogBuffer;
-
-@property (nonatomic, strong) NSTableView *deviceTable;
-@property (nonatomic, strong) NSButton *approveDeviceButton;
-@property (nonatomic, strong) NSButton *removeDeviceButton;
-@property (nonatomic, strong) NSPopUpButton *deviceStatusPopup;
-@property (nonatomic, strong) NSTextField *deviceStatus;
-@property (nonatomic, strong) NSTextField *deviceEmptyLabel;
-@property (nonatomic, strong) NSArray *devices;
-@property (nonatomic, strong) NSDictionary *selectedDevice;
-
-// Public key material fetched once per server instance, plus the single
-// in-flight authentication operation (encrypt + POST) so it can be cancelled.
-@property (nonatomic, strong) NSDictionary *cryptoInfo;
-@property (nonatomic, strong) NSMutableArray *cryptoCompletions;
-@property (nonatomic, strong) NSURLSessionDataTask *cryptoTask;
-@property (nonatomic, strong) NSTask *authEncryptTask;
-@property (nonatomic, strong) NSURLSessionDataTask *authRequestTask;
-@property (nonatomic, copy) void (^authCancel)(void);
-@property (nonatomic) NSInteger authGeneration;
-
-@property (nonatomic, strong) NSTextField *currentVersionLabel;
-@property (nonatomic, strong) NSTextField *latestVersionLabel;
-@property (nonatomic, strong) NSTextField *lastCheckedLabel;
-@property (nonatomic, strong) NSTextField *updateStatusLabel;
-// idle | checking | uptodate | available | installing | error — drives the
-// status line color, re-applied after every theme walk (which resets label
-// colors to the palette text color).
-@property (nonatomic, copy) NSString *updateStatusKind;
-@property (nonatomic, strong) NSTextField *autoUpdateDetailLabel;
-@property (nonatomic, strong) NSTextField *releaseNotesLabel;
-@property (nonatomic, copy) NSString *releaseNotesURL;
-@property (nonatomic, strong) NSButton *checkUpdateButton;
-@property (nonatomic, strong) NSTextView *updateLogView;
-@property (nonatomic, strong) NSTextView *permissionLogView;
-@property (nonatomic, strong) NSStackView *permissionButtons;
-@property (nonatomic, strong) NSArray<NSString *> *permissionFlowSteps;
-@property (nonatomic) NSInteger permissionFlowIndex;
-@property (nonatomic, strong) NSTimer *permissionWaitTimer;
-@property (nonatomic, copy) NSString *permissionWaitKind;
-@property (nonatomic) NSInteger permissionWaitCount;
-@property (nonatomic, strong) NSTimer *permissionStatusTimer;
-@property (nonatomic, strong) id locationManager;
-@property (nonatomic, strong) NSDictionary<NSString *, NSNumber *> *lastPermissionStates;
-@property (nonatomic, strong) NSNumber *cachedBluetoothGranted;
-@property (nonatomic) NSTimeInterval cachedBluetoothAt;
-@property (nonatomic, strong) NSButton *installUpdateButton;
-@property (nonatomic, strong) NSButton *autoUpdateButton;
-// Set when an update check finished before the window existed, so the
-// Updates tab can run a display-only check again when it is finally built.
-@property (nonatomic) BOOL updateCheckFinishedWithoutWindow;
-// Version written by a successful in-place update. The running process keeps
-// reporting the Info.plist it was launched with until it restarts.
-@property (nonatomic, copy) NSString *installedVersionOverride;
-@property (nonatomic, strong) NSButton *installAddonsButton;
-@property (nonatomic, strong) NSButton *uninstallAddonsButton;
-
-@property (nonatomic, strong) NSTextView *guideTextView;
-@property (nonatomic, strong) NSView *guideView;
-@property (nonatomic, strong) NSTabViewItem *guideReturnTabItem;
-
-@property (nonatomic, strong) NSView *noticeView;
-@property (nonatomic, strong) NSTextField *noticeTitle;
-@property (nonatomic, strong) NSTextField *noticeMessage;
-
-@property (nonatomic, strong) NSStackView *topBar;
-@property (nonatomic, strong) NSStackView *bottomBar;
-@property (nonatomic, strong) NSArray<NSButton *> *macThemeButtons;
-@property (nonatomic, strong) NSArray<NSButton *> *phoneThemeButtons;
-@property (nonatomic, strong) NSTextField *themeStatus;
-
-@property (nonatomic, strong) NSTextField *currentSSIDLabel;
-@property (nonatomic, strong) NSTextField *popoverSSIDLabel;
-@property (nonatomic, strong) NSPopUpButton *safeNetworksPopup;
-@property (nonatomic, strong) NSButton *markCurrentNetworkSafeButton;
-@property (nonatomic, strong) NSPopUpButton *popoverSafeNetworksPopup;
-@property (nonatomic, strong) NSButton *forgetSafeNetworkButton;
-@property (nonatomic, strong) NSButton *popoverForgetSafeNetworkButton;
-@property (nonatomic, strong) NSButton *autoStartSafeWiFiButton;
-@property (nonatomic, strong) NSTextField *safeWiFiStatus;
-@property (nonatomic, strong) NSTextField *locationDisclaimerLabel;
-@property (nonatomic, strong) NSTextField *popoverSafeWiFiStatus;
-@property (nonatomic, strong) NSStackView *popoverWiFiBox;
-@property (nonatomic, strong) NSButton *launchAtLoginButton;
-@property (nonatomic, strong) NSTextField *launchAtLoginStatus;
-@property (nonatomic, copy) NSString *currentSSID;
-@property (nonatomic, copy) NSString *lastConnectionURL;
-@property (nonatomic, copy) NSString *manualStopSSID;
-@property (nonatomic, copy) NSString *wifiLastError;
-@property (nonatomic, strong) NSTimer *wifiTimer;
-@property (nonatomic) BOOL wifiRefreshInFlight;
-// Event-driven network-change detection so auto-start fires promptly when the
-// Mac joins a trusted network (instead of waiting up to the 10 s poll).
-@property (nonatomic, strong) id wifiPathMonitor;
-// Re-polls devices.json while the Devices tab is visible so a newly-pending
-// pairing request (e.g. after scanning the QR) appears without a manual refresh.
-@property (nonatomic, strong) NSTimer *devicesRefreshTimer;
-// Watches devices.json even from the menu bar and asks on the Mac to approve
-// or deny each new pairing request (QR scans now send one automatically).
-@property (nonatomic, strong) NSTimer *pairRequestTimer;
-@property (nonatomic, strong) NSMutableSet<NSString *> *promptedPairRequests;
-@property (nonatomic) BOOL pairingPromptVisible;
-// YES while any app-modal NSAlert is on screen (see runModalAlert:). The 2 s
-// devices/pairing timers must not fire during a modal: reloadDevices during
-// a modal runloop reloads the table mid-confirmation and does SMAppService
-// IPC on the main thread, and the pairing watcher could stack a second
-// modal alert on top of the first — both read as a frozen app with an
-// invisible alert trapping every click.
-@property (nonatomic) BOOL modalAlertVisible;
-@property (nonatomic, strong) NSTask *keepAwakeTask;
-@property (nonatomic, strong) NSTextField *keepAwakeStatus;
-@property (nonatomic) BOOL responsiveLayoutPending;
-@property (nonatomic) BOOL hasResponsiveLayoutNarrow;
-@property (nonatomic) BOOL lastResponsiveLayoutNarrow;
-@property (nonatomic, strong) NSStatusItem *statusItem;
-// Last state rendered into the status item icon; identical updates skip the
-// redraw entirely.
-@property (nonatomic) NSInteger badgePendingCount;
-@property (nonatomic) BOOL badgeRunning;
-@property (nonatomic) BOOL badgeStarting;
-@property (nonatomic) BOOL badgeStateKnown;
-@property (nonatomic, strong) NSPopover *popover;
-@property (nonatomic) id globalEventMonitor;
-@property (nonatomic, strong) NSView *popoverRootView;
-@property (nonatomic, strong) NSTextField *popoverStatus;
-@property (nonatomic, strong) NSTextField *popoverURLField;
-@property (nonatomic, strong) NSTextField *popoverPendingLabel;
-
-@property (nonatomic, strong) NSButton *popoverStartButton;
-@property (nonatomic, strong) NSButton *popoverStopButton;
-
-@property (nonatomic, strong) id eventMonitor;
-// GCD signal sources for SIGTERM/SIGINT, kept alive for the app's lifetime.
-@property (nonatomic, strong) NSMutableArray *signalSources;
-@property (nonatomic, strong) NSTask *serverTask;
-@property (nonatomic, strong) NSPipe *serverPipe;
-@property (nonatomic, assign) BOOL tokenVisible;
-@property (nonatomic, assign) BOOL autoInstallAfterCheck;
-@property (nonatomic, copy) NSString *currentHost;
-@property (nonatomic, copy) NSString *currentPort;
-@property (nonatomic, copy) NSString *cachedLANIP;
-@property (nonatomic) NSTimeInterval cachedLANIPAt;
-@property (nonatomic, copy) NSString *cachedToken;
-
-@end
 
 @implementation MacSideAppDelegate
 
@@ -358,101 +172,7 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
     if (self != [MacSideAppDelegate class]) {
         return;
     }
-    MacSideThemeOrder = @[
-        @"standard", @"oled", @"contrast", @"ocean", @"sunset", @"forest",
-        @"violet", @"dracula", @"nord", @"solarized", @"gruvbox",
-        @"catppuccin", @"tokyonight", @"light"
-    ];
-    MacSideThemes = @{
-        @"standard": @{
-            @"label": @"Standard", @"dark": @YES,
-            @"bg": @"#111820", @"surface": @"#1a232f", @"control": @"#24344a",
-            @"accent": @"#6ee7b7", @"text": @"#e9f0f8", @"muted": @"#94a8bd",
-            @"line": @"#4d6f96"
-        },
-        @"oled": @{
-            @"label": @"OLED", @"dark": @YES,
-            @"bg": @"#000000", @"surface": @"#0a0d0b", @"control": @"#1a201d",
-            @"accent": @"#66ffc2", @"text": @"#f2fff9", @"muted": @"#8aa398",
-            @"line": @"#557a68"
-        },
-        @"contrast": @{
-            @"label": @"Contrast", @"dark": @YES,
-            @"bg": @"#000000", @"surface": @"#0a0a02", @"control": @"#1f1f00",
-            @"accent": @"#ffff4d", @"text": @"#ffffff", @"muted": @"#e6e6e6",
-            @"line": @"#8a8a00"
-        },
-        @"ocean": @{
-            @"label": @"Ocean", @"dark": @YES,
-            @"bg": @"#07111c", @"surface": @"#0e2336", @"control": @"#173d5c",
-            @"accent": @"#55c9ff", @"text": @"#e7f6ff", @"muted": @"#8fb7d4",
-            @"line": @"#3d739e"
-        },
-        @"sunset": @{
-            @"label": @"Sunset", @"dark": @YES,
-            @"bg": @"#1a0d13", @"surface": @"#2d1723", @"control": @"#4a2436",
-            @"accent": @"#ffa46b", @"text": @"#fff0e8", @"muted": @"#d9a9b2",
-            @"line": @"#8a5a70"
-        },
-        @"forest": @{
-            @"label": @"Forest", @"dark": @YES,
-            @"bg": @"#08150f", @"surface": @"#11281c", @"control": @"#1b3f2a",
-            @"accent": @"#8ee58f", @"text": @"#eaffea", @"muted": @"#9fcaab",
-            @"line": @"#478156"
-        },
-        @"violet": @{
-            @"label": @"Violet", @"dark": @YES,
-            @"bg": @"#120c26", @"surface": @"#1f1845", @"control": @"#2f2364",
-            @"accent": @"#a78bfa", @"text": @"#ece9ff", @"muted": @"#a79fd1",
-            @"line": @"#6658ad"
-        },
-        @"dracula": @{
-            @"label": @"Dracula", @"dark": @YES,
-            @"bg": @"#262733", @"surface": @"#343746", @"control": @"#44475e",
-            @"accent": @"#ff79c6", @"text": @"#f2f2f2", @"muted": @"#b8b9c9",
-            @"line": @"#7583b8"
-        },
-        @"nord": @{
-            @"label": @"Nord", @"dark": @YES,
-            @"bg": @"#2e3440", @"surface": @"#3b4252", @"control": @"#434c5e",
-            @"accent": @"#88c0d0", @"text": @"#eceff4", @"muted": @"#c6d2e4",
-            @"line": @"#7587a3"
-        },
-        @"solarized": @{
-            @"label": @"Solarized", @"dark": @YES,
-            @"bg": @"#002b36", @"surface": @"#073642", @"control": @"#0d4457",
-            @"accent": @"#268bd2", @"text": @"#b3c9cd", @"muted": @"#a7b8b8",
-            @"line": @"#1d7f9c"
-        },
-        @"gruvbox": @{
-            @"label": @"Gruvbox", @"dark": @YES,
-            @"bg": @"#282828", @"surface": @"#32302f", @"control": @"#443f3a",
-            @"accent": @"#fabd2f", @"text": @"#ebdbb2", @"muted": @"#bdae93",
-            @"line": @"#8a7a68"
-        },
-        @"catppuccin": @{
-            @"label": @"Catppuccin", @"dark": @YES,
-            @"bg": @"#1e1e2e", @"surface": @"#313244", @"control": @"#45475a",
-            @"accent": @"#cba6f7", @"text": @"#cdd6f4", @"muted": @"#bcc3da",
-            @"line": @"#7d839e"
-        },
-        @"tokyonight": @{
-            @"label": @"Tokyo Night", @"dark": @YES,
-            @"bg": @"#1a1b26", @"surface": @"#24283b", @"control": @"#2f334d",
-            @"accent": @"#7aa2f7", @"text": @"#c0caf5", @"muted": @"#9aa5ce",
-            @"line": @"#6b739c"
-        },
-        // A light palette. It forces the Aqua appearance (see applyMacTheme)
-        // so system-colored surfaces (tab strip, table cells, guide text,
-        // placeholders) stay legible instead of flipping with a dark system.
-        @"light": @{
-            @"label": @"Light (for weirdos)", @"dark": @NO,
-            @"bg": @"#f2f4f7", @"surface": @"#ffffff", @"control": @"#e6ebf2",
-            @"accent": @"#0a7d5a", @"text": @"#14202c", @"muted": @"#5b6b7c",
-            @"line": @"#93a9bf"
-        }
-    };
-    MacSideSwatchCache = [NSMutableDictionary dictionary];
+    MacSideLoadThemeDefinitions();
 }
 
 - (void)applyPendingAppUpdate {
@@ -3560,7 +3280,7 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
     // The table uses the palette bg fill; system labelColor text would be
     // illegible on it when the system appearance differs from the theme.
     if ([tableCell isKindOfClass:[NSTextFieldCell class]]) {
-        NSDictionary *palette = MacSideThemes[[self savedMacTheme]] ?: MacSideThemes[@"standard"];
+        NSDictionary *palette = MacSideThemesDictionary()[[self savedMacTheme]] ?: MacSideThemesDictionary()[@"standard"];
         [(NSTextFieldCell *)tableCell setTextColor:[self themeColor:@"text" palette:palette]];
     }
 }
@@ -4092,7 +3812,7 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
     if (!self.updateStatusLabel) {
         return;
     }
-    NSDictionary *palette = MacSideThemes[[self savedMacTheme]] ?: MacSideThemes[@"standard"];
+    NSDictionary *palette = MacSideThemesDictionary()[[self savedMacTheme]] ?: MacSideThemesDictionary()[@"standard"];
     if ([self.updateStatusKind isEqualToString:@"available"]) {
         self.updateStatusLabel.textColor = [self themeColor:@"accent" palette:palette];
     } else if ([self.updateStatusKind isEqualToString:@"error"]) {
@@ -4483,7 +4203,7 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
     self.noticeView = card;
     self.noticeTitle = title;
     self.noticeMessage = message;
-    NSDictionary *palette = MacSideThemes[[self savedMacTheme]] ?: MacSideThemes[@"standard"];
+    NSDictionary *palette = MacSideThemesDictionary()[[self savedMacTheme]] ?: MacSideThemesDictionary()[@"standard"];
     [self applyNoticeTheme:palette];
 }
 
@@ -4868,7 +4588,7 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
         self.guideView.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
         [self.tabs addSubview:self.guideView];
         self.guideView.hidden = YES;
-        NSDictionary *palette = MacSideThemes[[self savedMacTheme]] ?: MacSideThemes[@"standard"];
+        NSDictionary *palette = MacSideThemesDictionary()[[self savedMacTheme]] ?: MacSideThemesDictionary()[@"standard"];
         self.guideView.wantsLayer = YES;
         self.guideView.layer.backgroundColor = [self themeCGColor:@"surface" palette:palette];
         [self applyThemeToView:self.guideView palette:palette];
@@ -4988,7 +4708,7 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
 
 - (NSString *)savedMacTheme {
     NSString *name = [[NSUserDefaults standardUserDefaults] stringForKey:MacSideMacThemeDefaultsKey];
-    return [MacSideThemeOrder containsObject:name] ? name : @"standard";
+    return [MacSideThemeOrderList() containsObject:name] ? name : @"standard";
 }
 
 - (NSString *)phoneThemeFromFile {
@@ -4998,14 +4718,14 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
         ? [NSJSONSerialization JSONObjectWithData:data options:0 error:nil]
         : nil;
     NSString *name = [json isKindOfClass:[NSDictionary class]] ? json[@"phone_theme"] : nil;
-    if (![MacSideThemeOrder containsObject:name]) {
+    if (![MacSideThemeOrderList() containsObject:name]) {
         name = [[NSUserDefaults standardUserDefaults] stringForKey:MacSidePhoneThemeDefaultsKey];
     }
-    return [MacSideThemeOrder containsObject:name] ? name : @"standard";
+    return [MacSideThemeOrderList() containsObject:name] ? name : @"standard";
 }
 
 - (void)savePhoneTheme:(NSString *)name {
-    if (![MacSideThemeOrder containsObject:name]) {
+    if (![MacSideThemeOrderList() containsObject:name]) {
         return;
     }
     NSString *path = [[self statePath] stringByAppendingPathComponent:@"ui.json"];
@@ -5204,7 +4924,7 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
 
 - (void)applyMacTheme {
     NSString *name = [self savedMacTheme];
-    NSDictionary *palette = MacSideThemes[name] ?: MacSideThemes[@"standard"];
+    NSDictionary *palette = MacSideThemesDictionary()[name] ?: MacSideThemesDictionary()[@"standard"];
     BOOL dark = [palette[@"dark"] boolValue];
     // The light palette forces Aqua: following a dark system appearance made
     // every system-colored surface (tab strip, table text, guide text,
@@ -5289,11 +5009,11 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
 // color. The selected card gets an accent frame and a check badge.
 - (NSImage *)swatchImageForTheme:(NSString *)name selected:(BOOL)selected {
     NSString *cacheKey = [NSString stringWithFormat:@"%@|%@", name, selected ? @"on" : @"off"];
-    NSImage *cached = MacSideSwatchCache[cacheKey];
+    NSImage *cached = MacSideSwatchCacheDictionary()[cacheKey];
     if (cached) {
         return cached;
     }
-    NSDictionary *palette = MacSideThemes[name] ?: MacSideThemes[@"standard"];
+    NSDictionary *palette = MacSideThemesDictionary()[name] ?: MacSideThemesDictionary()[@"standard"];
     NSColor *background = [self themeColor:@"bg" palette:palette];
     NSColor *surface = [self themeColor:@"surface" palette:palette];
     NSColor *control = [self themeColor:@"control" palette:palette];
@@ -5347,7 +5067,7 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
         }
         return YES;
     }];
-    MacSideSwatchCache[cacheKey] = image;
+    MacSideSwatchCacheDictionary()[cacheKey] = image;
     return image;
 }
 
@@ -5358,8 +5078,8 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
     button.target = self;
     button.action = action;
     button.font = [self fontForSize:11 bold:NO];
-    button.tag = (NSInteger)[MacSideThemeOrder indexOfObject:name];
-    NSString *label = MacSideThemes[name][@"label"] ?: name;
+    button.tag = (NSInteger)[MacSideThemeOrderList() indexOfObject:name];
+    NSString *label = MacSideThemesDictionary()[name][@"label"] ?: name;
     button.title = label;
     button.toolTip = [NSString stringWithFormat:@"%@ — preview the colors on this card", label];
     // Momentary buttons always send their action on every click. Selection is
@@ -5406,15 +5126,15 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
 }
 
 - (void)chooseMacTheme:(NSButton *)sender {
-    NSString *name = (sender.tag >= 0 && sender.tag < (NSInteger)MacSideThemeOrder.count)
-        ? MacSideThemeOrder[(NSUInteger)sender.tag] : @"standard";
+    NSString *name = (sender.tag >= 0 && sender.tag < (NSInteger)MacSideThemeOrderList().count)
+        ? MacSideThemeOrderList()[(NSUInteger)sender.tag] : @"standard";
     [[NSUserDefaults standardUserDefaults] setObject:name forKey:MacSideMacThemeDefaultsKey];
     [self applyMacTheme];
 }
 
 - (void)choosePhoneTheme:(NSButton *)sender {
-    NSString *name = (sender.tag >= 0 && sender.tag < (NSInteger)MacSideThemeOrder.count)
-        ? MacSideThemeOrder[(NSUInteger)sender.tag] : @"standard";
+    NSString *name = (sender.tag >= 0 && sender.tag < (NSInteger)MacSideThemeOrderList().count)
+        ? MacSideThemeOrderList()[(NSUInteger)sender.tag] : @"standard";
     [self savePhoneTheme:name];
     [self refreshThemeButtons];
     [self updateThemeStatus];
@@ -5424,14 +5144,14 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
     NSString *mac = [self savedMacTheme];
     NSString *phone = [self phoneThemeFromFile];
     for (NSButton *button in self.macThemeButtons) {
-        NSString *name = MacSideThemeOrder[button.tag];
+        NSString *name = MacSideThemeOrderList()[button.tag];
         BOOL selected = [name isEqualToString:mac];
         button.state = selected ? NSControlStateValueOn : NSControlStateValueOff;
         button.accessibilityValue = selected ? @"Selected" : @"Not selected";
         button.image = [self swatchImageForTheme:name selected:selected];
     }
     for (NSButton *button in self.phoneThemeButtons) {
-        NSString *name = MacSideThemeOrder[button.tag];
+        NSString *name = MacSideThemeOrderList()[button.tag];
         BOOL selected = [name isEqualToString:phone];
         button.state = selected ? NSControlStateValueOn : NSControlStateValueOff;
         button.accessibilityValue = selected ? @"Selected" : @"Not selected";
@@ -5443,8 +5163,8 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
     if (!self.themeStatus) {
         return;
     }
-    NSString *mac = MacSideThemes[[self savedMacTheme]][@"label"] ?: @"Standard";
-    NSString *phone = MacSideThemes[[self phoneThemeFromFile]][@"label"] ?: @"Standard";
+    NSString *mac = MacSideThemesDictionary()[[self savedMacTheme]][@"label"] ?: @"Standard";
+    NSString *phone = MacSideThemesDictionary()[[self phoneThemeFromFile]][@"label"] ?: @"Standard";
     self.themeStatus.stringValue = [NSString stringWithFormat:
         @"Mac: %@ · New phones: %@. Phones that already picked a color keep theirs.", mac, phone];
 }
@@ -6064,7 +5784,7 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
     NSTextField *macNote = [self label:@"Highlighted card is active (this app only)." size:11 bold:NO];
     macNote.textColor = [NSColor secondaryLabelColor];
     NSMutableArray *macButtons = [NSMutableArray array];
-    for (NSString *name in MacSideThemeOrder) {
+    for (NSString *name in MacSideThemeOrderList()) {
         [macButtons addObject:[self themeButtonForTheme:name action:@selector(chooseMacTheme:)]];
     }
     self.macThemeButtons = macButtons;
@@ -6074,7 +5794,7 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
     NSTextField *phoneNote = [self label:@"Default for phones with no saved color." size:11 bold:NO];
     phoneNote.textColor = [NSColor secondaryLabelColor];
     NSMutableArray *phoneButtons = [NSMutableArray array];
-    for (NSString *name in MacSideThemeOrder) {
+    for (NSString *name in MacSideThemeOrderList()) {
         [phoneButtons addObject:[self themeButtonForTheme:name action:@selector(choosePhoneTheme:)]];
     }
     self.phoneThemeButtons = phoneButtons;

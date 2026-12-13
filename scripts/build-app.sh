@@ -19,6 +19,12 @@ VERSION="$(/usr/bin/python3 -c 'import json,sys; print(json.load(open(sys.argv[1
 
 [ -f "$SRC" ] || { echo "Missing $SRC" >&2; exit 1; }
 [ -f "$LOGO" ] || { echo "Missing $LOGO" >&2; exit 1; }
+# The native source is split across MacSideApp.m (until it is emptied) plus
+# every per-segment .m under macos/app/ (tabs/, topNavbar/, and flat files).
+SOURCES=("$SRC")
+for srcfile in ${(f)"$(/usr/bin/find "$APP_DIR/macos/app" -type f -name '*.m' ! -name 'MacSideApp.m' | /usr/bin/sort)"}; do
+    [ -n "$srcfile" ] && SOURCES+=("$srcfile")
+done
 /bin/mkdir -p "${OUT:h}" "$RESOURCES"
 
 # A fresh clone has no built bundle, so create the metadata file before the
@@ -39,7 +45,7 @@ trap '/bin/rm -rf "$TMP"' EXIT
 /usr/bin/clang -O2 -fobjc-arc -framework Foundation -framework AppKit -framework QuartzCore -framework ApplicationServices \
     -framework ServiceManagement -framework UserNotifications \
     -arch arm64 -arch x86_64 -mmacosx-version-min=11.0 \
-    "$SRC" -o "$TMP/MacSide"
+    "${SOURCES[@]}" -o "$TMP/MacSide"
 /bin/cp "$TMP/MacSide" "$OUT"
 /bin/chmod 755 "$OUT"
 
