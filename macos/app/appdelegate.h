@@ -228,7 +228,8 @@ void MacSideLoadThemeDefinitions(void);
 @property (nonatomic) NSTimeInterval cachedLANIPAt;
 @property (nonatomic, copy) NSString *cachedToken;
 
-// Method declarations grouped by the segment file that implements them.
+// App core, lifecycle, paths and process helpers — implemented by the
+// primary class (app.m), so these stay in the main @interface.
 // --- App core, lifecycle, paths and process helpers ---
 + (void)initialize;
 - (void)applicationDidFinishLaunching:(NSNotification *)notification;
@@ -255,8 +256,12 @@ void MacSideLoadThemeDefinitions(void);
 - (void)requestNotificationPermissionIfNeeded;
 - (void)notifyTrustedWiFi:(NSString *)ssid running:(BOOL)running;
 - (void)dealloc;
+@end
 
+// Remaining groups are declared in category interfaces matching the
+// category implementation in each segment file.
 // --- Controls (widget factories, notices/alerts, log helpers) ---
+@interface MacSideAppDelegate (Controls)
 - (NSFont *)fontForSize:(CGFloat)size bold:(BOOL)bold;
 - (NSTextField *)label:(NSString *)text size:(CGFloat)size bold:(BOOL)bold;
 - (NSTextField *)field:(NSString *)text;
@@ -282,17 +287,23 @@ void MacSideLoadThemeDefinitions(void);
 - (BOOL)confirm:(NSString *)title message:(NSString *)message ok:(NSString *)ok;
 - (NSModalResponse)runModalAlert:(NSAlert *)alert;
 - (void)showAlert:(NSString *)title message:(NSString *)message;
+@end
 
 // --- Top bar ---
+@interface MacSideAppDelegate (TopBar)
 - (void)controlTextDidChange:(NSNotification *)notification;
+@end
 
 // --- Guide ---
+@interface MacSideAppDelegate (Guide)
 - (NSAttributedString *)guideAttributedString;
 - (void)showGuideTab;
 - (void)dismissGuide;
 - (NSView *)guideTabView;
+@end
 
 // --- Menu bar ---
+@interface MacSideAppDelegate (MenuBar)
 - (void)installQuitShortcut;
 - (NSImage *)statusItemImage;
 - (NSImage *)statusItemBadgeImageFromImage:(NSImage *)base;
@@ -301,8 +312,10 @@ void MacSideLoadThemeDefinitions(void);
 - (void)popoverDidClose:(NSNotification *)notification;
 - (void)togglePopover:(id)sender;
 - (NSView *)popoverView;
+@end
 
 // --- Window ---
+@interface MacSideAppDelegate (Window)
 - (void)ensureControlCenterWindow;
 - (void)openControlCenter;
 - (void)windowWillClose:(NSNotification *)notification;
@@ -318,8 +331,10 @@ void MacSideLoadThemeDefinitions(void);
 - (void)tabView:(NSTabView *)tabView didSelectTabViewItem:(NSTabViewItem *)tabViewItem;
 - (void)refreshTabContent;
 - (void)addTab:(NSString *)title view:(NSView *)view;
+@end
 
 // --- Server tab and server control ---
+@interface MacSideAppDelegate (Server)
 - (NSString *)tokenFromFile;
 - (NSString *)pairCodeFromFile;
 - (NSString *)token;
@@ -360,8 +375,10 @@ void MacSideLoadThemeDefinitions(void);
 - (void)toggleToken;
 - (void)openPanel;
 - (NSView *)serverTabView;
+@end
 
 // --- Devices tab and crypto auth ---
+@interface MacSideAppDelegate (Devices)
 - (NSString *)maskedSecret:(NSString *)secret;
 - (NSMutableDictionary *)readDevicesFile;
 - (void)writeDevicesFile:(NSDictionary *)data;
@@ -392,8 +409,10 @@ void MacSideLoadThemeDefinitions(void);
 - (void)deviceStatusPopupChanged:(NSPopUpButton *)sender;
 - (void)updateDeviceStatus:(NSString *)string;
 - (NSView *)devicesTabView;
+@end
 
 // --- Updates tab ---
+@interface MacSideAppDelegate (Updates)
 - (void)applyPendingAppUpdate;
 - (void)updateVersionLabel;
 - (NSDictionary *)jsonFromOutput:(NSString *)output;
@@ -413,15 +432,19 @@ void MacSideLoadThemeDefinitions(void);
 - (void)appendUpdateLog:(NSString *)string;
 - (NSView *)updatesCardWithViews:(NSArray<NSView *> *)views;
 - (NSView *)updatesTabView;
+@end
 
 // --- Helpers tab ---
+@interface MacSideAppDelegate (Helpers)
 - (NSString *)shellQuote:(NSString *)value;
 - (NSString *)helperCommandPrefix;
 - (void)installAddons;
 - (void)uninstallAddons;
 - (NSView *)helpersTabView;
+@end
 
 // --- Permissions tab ---
+@interface MacSideAppDelegate (Permissions)
 - (void)resetPermissionPrompts;
 - (void)requestAllPermissions;
 - (void)requestScreenRecordingPermission;
@@ -456,8 +479,10 @@ void MacSideLoadThemeDefinitions(void);
 - (void)appendPermissionLog:(NSString *)string;
 - (void)refreshPermissionCheckmarks;
 - (NSView *)permissionsTabView;
+@end
 
 // --- Themes ---
+@interface MacSideAppDelegate (Themes)
 - (NSColor *)colorWithHex:(NSString *)hex;
 - (NSColor *)themeColor:(NSString *)key palette:(NSDictionary *)palette;
 - (CGColorRef)themeCGColor:(NSString *)key palette:(NSDictionary *)palette;
@@ -474,8 +499,10 @@ void MacSideLoadThemeDefinitions(void);
 - (void)refreshThemeButtons;
 - (void)updateThemeStatus;
 - (NSView *)themesTabView;
+@end
 
 // --- Wi-Fi tab ---
+@interface MacSideAppDelegate (WiFi)
 - (NSString *)wifiScriptPath;
 - (NSString *)coreWLANSSID;
 - (NSArray<NSString *> *)safeNetworks;
