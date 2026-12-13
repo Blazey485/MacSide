@@ -820,7 +820,7 @@ print("10. theme lists stay in sync")
 _repo_dir = Path(__file__).resolve().parent.parent
 _panel_js = (_repo_dir / "phone" / "panel.js").read_text(encoding="utf-8")
 _panel_css = (_repo_dir / "phone" / "panel.css").read_text(encoding="utf-8")
-_mac_app = (_repo_dir / "macos" / "app" / "MacSideApp.m").read_text(encoding="utf-8")
+_mac_app = (_repo_dir / "macos" / "app" / "tabs" / "themes.m").read_text(encoding="utf-8")
 for _theme in server.PHONE_THEMES:
     # "standard" is the unscoped :root palette in panel.css (no
     # [data-theme="standard"] block needed); every other theme overrides it.
