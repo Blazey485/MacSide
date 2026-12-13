@@ -2,14 +2,14 @@
 # Created by @Blazey485 — MacSide · https://github.com/Blazey485/MacSide
 # SPDX-License-Identifier: MIT
 # Replace a running MacSide.app with a staged update on next launch.
-# The staged bundle is re-verified (signature, Team ID, notarization) here so
-# a tampered marker or staging path can never be swapped into place.
+# The staged bundle was checksum-verified against the release SHA256SUMS at
+# download time; here it is re-checked structurally (and its signature must
+# verify) so a tampered staging path can never be swapped into place.
 set -eu
 
 CURRENT="${1:-}"
 NEW="${2:-}"
 STATE="${3:-}"
-TEAM_ID="${MACSIDE_TEAM_ID:-}"
 HELPER="${0:h}/verify-release.sh"
 
 [ -d "$CURRENT" ] || exit 0
@@ -17,14 +17,8 @@ HELPER="${0:h}/verify-release.sh"
 [ -n "$STATE" ] || exit 0
 [ -f "$HELPER" ] || { echo "app-swap: verification helper is missing." >&2; exit 1; }
 
-# app-update.sh records the verified Team ID in state for the native app,
-# which launches this helper without MACSIDE_TEAM_ID in its environment.
-if [ -z "$TEAM_ID" ] && [ -s "$STATE/update/expected-team-id" ]; then
-    TEAM_ID="$(/bin/cat "$STATE/update/expected-team-id")" || exit 1
-fi
-[ -n "$TEAM_ID" ] || { echo "app-swap: expected Team ID is missing; refusing to swap." >&2; exit 1; }
 if [ -L "$NEW" ]; then echo "app-swap: staged bundle path is a symlink." >&2; exit 1; fi
-/bin/zsh "$HELPER" verify-app "$NEW" "$TEAM_ID" || exit 1
+/bin/zsh "$HELPER" verify-app "$NEW" || exit 1
 
 /bin/mkdir -p "$STATE/backups" || exit 1
 BACKUP="$STATE/backups/app-before-update-$(/bin/date +%Y%m%d%H%M%S)"
@@ -39,7 +33,7 @@ OLD="${CURRENT}.macside-old"
     exit 1
 }
 # Verify the copy that will actually be swapped in, not just its source.
-/bin/zsh "$HELPER" verify-app "$STAGE" "$TEAM_ID" || {
+/bin/zsh "$HELPER" verify-app "$STAGE" || {
     /bin/rm -rf "$STAGE" || true
     exit 1
 }
@@ -53,6 +47,14 @@ if ! /bin/mv "$STAGE" "$CURRENT"; then
     exit 1
 fi
 
-/bin/rm -f "$STATE/update/app-update.json" 2>/dev/null || true
+# Swap succeeded: consume the marker and clean up staging leftovers so a
+# stale pending update can never be replayed. The staged source copy inside
+# the state dir is removed (the swapped-in copy is the one that lives on);
+# expected-team-id is a leftover from pre-checksum releases and is dropped.
+/bin/rm -rf "$OLD" 2>/dev/null || true
+/bin/rm -f "$STATE/update/app-update.json" "$STATE/update/expected-team-id" 2>/dev/null || true
+case "$NEW" in
+    "$STATE"/update/*) /bin/rm -rf "$NEW" 2>/dev/null || true ;;
+esac
 /usr/bin/open -n "$CURRENT" >/dev/null 2>&1 || true
 exit 0

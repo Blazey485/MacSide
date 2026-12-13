@@ -4,16 +4,14 @@
 # Build a drag-to-Applications DMG containing MacSide.app.
 #
 # The app bundle itself is already self-contained; this script only packages it
-# in the familiar "drop into Applications" installer layout. By default it
-# verifies signature/notarization; set MACSIDE_ALLOW_UNSIGNED=1 to build an
-# unsigned/community DMG (no Apple Developer account needed).
+# in the familiar "drop into Applications" installer layout. Releases are
+# unsigned community builds (no Apple Developer account needed); the DMG is
+# listed in SHA256SUMS by the release workflow for checksum verification.
 set -eu
 
 APP_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 APP="$APP_DIR/MacSide.app"
 OUT="${1:-$APP_DIR/MacSide.dmg}"
-TEAM_ID="${MACSIDE_TEAM_ID:-${APPLE_TEAM_ID:-}}"
-ALLOW_UNSIGNED="${MACSIDE_ALLOW_UNSIGNED:-0}"
 HELPER="$APP_DIR/scripts/verify-release.sh"
 case "$OUT" in
     /*) ;;
@@ -30,11 +28,10 @@ if [ "$SKIP_APP_BUILD" != "1" ]; then
     fi
 fi
 
-if [ "$ALLOW_UNSIGNED" != "1" ]; then
-    [ -n "$TEAM_ID" ] || { echo "make-dmg: set MACSIDE_TEAM_ID (or APPLE_TEAM_ID), or use MACSIDE_ALLOW_UNSIGNED=1 for local builds." >&2; exit 1; }
-    [ -f "$HELPER" ] || { echo "make-dmg: verification helper is missing." >&2; exit 1; }
-    /bin/zsh "$HELPER" verify-app "$APP" "$TEAM_ID" || exit 1
-fi
+# Sanity-check the bundle structure/signature before packaging (see
+# make-release.sh); identity is never gated on.
+[ -f "$HELPER" ] || { echo "make-dmg: verification helper is missing." >&2; exit 1; }
+/bin/zsh "$HELPER" verify-app "$APP" || exit 1
 
 TMP="$(/usr/bin/mktemp -d /tmp/macside-dmg.XXXXXX)"
 trap '/bin/rm -rf "$TMP"' EXIT
