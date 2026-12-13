@@ -1331,8 +1331,24 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
 
 - (void)togglePopover:(id)sender {
     (void)sender;
+    // Toggle only on a popover that is genuinely on screen here and now.
+    // isShown can be stale-true while the popover window sits on another
+    // Space (or behind a fullscreen app): toggling then just closes that
+    // invisible popover and the click appears to do nothing.
+    NSWindow *popoverWindow = self.popover.contentViewController.view.window;
+    if (self.popover.isShown && popoverWindow.isVisible) {
+        [self.popover close];
+        return;
+    }
     if (self.popover.isShown) {
         [self.popover close];
+    }
+    NSButton *button = self.statusItem.button;
+    if (!button.window || !button.window.isVisible) {
+        // No on-screen menu bar to anchor to (e.g. menu bar hidden under a
+        // fullscreen app): bring the control center to the front instead of
+        // showing a popover nowhere.
+        [self openControlCenter];
         return;
     }
     // Make sure the menu-bar click actually focuses MacSide; otherwise the
@@ -1342,7 +1358,6 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
     [self reloadDevices];
     [self refreshSafeNetworkUI];
     [self updateStatusItemBadge];
-    NSButton *button = self.statusItem.button;
     // Size the popover from the current content so it does not open as a
     // tiny/transparent sliver on the first click.
     NSViewController *controller = self.popover.contentViewController;
@@ -1375,6 +1390,13 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
 // dropped), so replay the window-bound ones here — the first open must show
 // current state instead of construction defaults.
 - (void)ensureControlCenterWindow {
+    // Defensive: a stale window pointer here crashed reopen twice
+    // (2026-12-08 retain of a bogus pointer, 2026-12-13 setLevel: sent to an
+    // NSStatusItemReplicantView held by self.window). If the cached object is
+    // not a real NSWindow, drop it and rebuild instead of messaging it.
+    if (_window && ![_window isKindOfClass:[NSWindow class]]) {
+        self.window = nil;
+    }
     if (self.window) {
         return;
     }
@@ -1410,34 +1432,73 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
     [NSApp setActivationPolicy:NSApplicationActivationPolicyRegular];
     [self ensureControlCenterWindow];
     [self.popover close];
+    NSWindow *win = self.window;
+    if (![win isKindOfClass:[NSWindow class]]) {
+        return;
+    }
     // An accessory app's windows do not reliably become key, so the first click
     // gets swallowed just to focus them. While the optional control center is
     // open, act like a normal app so every click reaches the control.
     //
     // Keep the control center a normal window-level app; elevated windows
     // covered system dialogs and sat above other apps' full-screen content.
-    // collectionBehavior stays Managed (set in buildWindow): no
-    // CanJoinAllSpaces/MoveToActiveSpace, which would instead pin the window
-    // to every Space or drag it onto the fullscreen Space.
-    self.window.level = NSNormalWindowLevel;
+    // Explicitly opening (Spotlight/Finder reopen, menubar, duplicate launch)
+    // must come to the FRONT of the Space the user is on right now: with plain
+    // Managed behavior the window stays on Desktop 1 while a fullscreen app's
+    // Space stays displayed, so MacSide becomes frontmost yet nothing is
+    // visible ("launched but nothing appeared"). MoveToActiveSpace for this
+    // open only (restored to Managed below, once the window has moved) gives
+    // that without pinning the window to every Space.
+    win.level = NSNormalWindowLevel;
+    win.collectionBehavior |= NSWindowCollectionBehaviorMoveToActiveSpace;
+    if (win.isMiniaturized) {
+        [win deminiaturize:nil];
+    }
+    BOOL frameOnScreen = NO;
+    for (NSScreen *screen in [NSScreen screens]) {
+        if (NSIntersectsRect(win.frame, screen.visibleFrame)) {
+            frameOnScreen = YES;
+            break;
+        }
+    }
+    if (!frameOnScreen) {
+        [win center];
+    }
     [self refreshTabContent];
-    [self.window makeKeyAndOrderFront:nil];
-    [self.window orderFrontRegardless];
-    [self.window makeKeyWindow];
-    [NSApp activateIgnoringOtherApps:YES];
+    [win makeKeyAndOrderFront:nil];
+    [win orderFrontRegardless];
+    [win makeKeyWindow];
+    if (@available(macOS 14.0, *)) {
+        [NSApp activate];
+    } else {
+        [NSApp activateIgnoringOtherApps:YES];
+    }
     __weak typeof(self) weakSelf = self;
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.1 * NSEC_PER_SEC)),
                    dispatch_get_main_queue(), ^{
-        [NSApp activateIgnoringOtherApps:YES];
+        if (@available(macOS 14.0, *)) {
+            [NSApp activate];
+        } else {
+            [NSApp activateIgnoringOtherApps:YES];
+        }
         [weakSelf.window makeKeyAndOrderFront:nil];
         [weakSelf.window orderFrontRegardless];
+    });
+    // Back to plain Managed once the move has happened: the window stays on
+    // the Space it was brought to, but later activations (e.g. Dock clicks)
+    // no longer yank it across Spaces. The next explicit open re-adds it.
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.6 * NSEC_PER_SEC)),
+                   dispatch_get_main_queue(), ^{
+        win.collectionBehavior &= ~NSWindowCollectionBehaviorMoveToActiveSpace;
     });
 }
 
 - (void)windowWillClose:(NSNotification *)notification {
     (void)notification;
     // Back to a menu bar agent once the optional window is gone.
-    self.window.level = NSNormalWindowLevel;
+    if ([self.window isKindOfClass:[NSWindow class]]) {
+        self.window.level = NSNormalWindowLevel;
+    }
     [NSApp setActivationPolicy:NSApplicationActivationPolicyAccessory];
     // Nothing is visible to refresh while the window is closed.
     [self stopPermissionStatusPolling];
@@ -5183,6 +5244,11 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
     window.minSize = NSMakeSize(480, 420);
     window.maxSize = NSMakeSize(760, 760);
     window.delegate = self;
+    // Keep the closed window alive for reopen (Spotlight/menubar): with the
+    // default releasedWhenClosed=YES a closed window can go away under the
+    // strong property, leaving a dangling pointer that crashes the next
+    // reopen (2026-12-08 / 2026-12-13 crashes in ensureControlCenterWindow).
+    window.releasedWhenClosed = NO;
     // Normal movable window (do not pin to a space).
     window.collectionBehavior = NSWindowCollectionBehaviorManaged;
     self.window = window;
