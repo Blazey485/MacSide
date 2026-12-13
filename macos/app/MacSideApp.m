@@ -21,8 +21,11 @@ static NSString *const MacSideAutoStartSafeWiFiKey = @"MacSideAutoStartSafeWiFi"
 static NSString *const MacSideAutomationGrantedKey = @"MacSideAutomationGranted";
 static NSString *const MacSideLocationGrantedKey = @"MacSideLocationGranted";
 static NSString *const MacSideBluetoothGrantedKey = @"MacSideBluetoothGranted";
-// Required by app-update.sh/verify-release.sh; without it, installs fail closed.
-static NSString *const MacSideTeamIDKey = @"MacSideTeamID";
+// Views tagged with this identifier are themed as raised cards (see
+// applyThemeToView:): control background, line border, rounded corners.
+static NSString *const MacSideCardIdentifier = @"MacSideCard";
+// Scroll views tagged with this identifier are themed as sunken log panels.
+static NSString *const MacSideLogPanelIdentifier = @"MacSideLogPanel";
 // Rows tagged with this identifier switch to a vertical layout at narrow widths.
 static NSString *const MacSideWrappableRowIdentifier = @"MacSideWrappableRow";
 static NSArray<NSString *> *MacSideThemeOrder;
@@ -69,6 +72,19 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
         NSFontAttributeName: font
     }];
     [super setAttributedTitle:attributed];
+}
+@end
+
+// Flipped container used as the document view of tab scroll views. With a
+// flipped document, Auto Layout growth adds content downward from a stable
+// origin at (0, 0), so the scroll-to-top on tab selection cannot strand the
+// first rows above the viewport (the clipped-top bug with unflipped docs).
+@interface MacSideFlippedView : NSView
+@end
+
+@implementation MacSideFlippedView
+- (BOOL)isFlipped {
+    return YES;
 }
 @end
 
@@ -183,11 +199,14 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
 @property (nonatomic) NSInteger authGeneration;
 
 @property (nonatomic, strong) NSTextField *currentVersionLabel;
-@property (nonatomic, strong) NSTextField *installedVersionUnderCheckLabel;
 @property (nonatomic, strong) NSTextField *latestVersionLabel;
 @property (nonatomic, strong) NSTextField *lastCheckedLabel;
-@property (nonatomic, strong) NSTextField *teamIDField;
-@property (nonatomic, strong) NSTextField *verificationStatusLabel;
+@property (nonatomic, strong) NSTextField *updateStatusLabel;
+// idle | checking | uptodate | available | installing | error — drives the
+// status line color, re-applied after every theme walk (which resets label
+// colors to the palette text color).
+@property (nonatomic, copy) NSString *updateStatusKind;
+@property (nonatomic, strong) NSTextField *autoUpdateDetailLabel;
 @property (nonatomic, strong) NSTextField *releaseNotesLabel;
 @property (nonatomic, copy) NSString *releaseNotesURL;
 @property (nonatomic, strong) NSButton *checkUpdateButton;
@@ -206,7 +225,6 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
 @property (nonatomic) NSTimeInterval cachedBluetoothAt;
 @property (nonatomic, strong) NSButton *installUpdateButton;
 @property (nonatomic, strong) NSButton *autoUpdateButton;
-@property (nonatomic, strong) NSButton *allowUnverifiedUpdatesButton;
 // Set when an update check finished before the window existed, so the
 // Updates tab can run a display-only check again when it is finally built.
 @property (nonatomic) BOOL updateCheckFinishedWithoutWindow;
@@ -462,6 +480,12 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
         dispatch_resume(source);
         [self.signalSources addObject:source];
     }
+    // Deliberate migration cleanup: releases before the checksum-verified
+    // update revamp gated installs on a Developer Team ID preference and an
+    // "allow unverified updates" toggle. Unsigned GitHub releases are now
+    // verified by SHA-256 checksum instead, so drop the obsolete keys.
+    [[NSUserDefaults standardUserDefaults] removeObjectForKey:@"MacSideTeamID"];
+    [[NSUserDefaults standardUserDefaults] removeObjectForKey:@"MacSideAllowUnverifiedUpdates"];
     [self applyPendingAppUpdate];
     [self buildMenu];
     [self installQuitShortcut];
@@ -1689,31 +1713,11 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
     [[NSFileManager defaultManager] setAttributes:attrs ofItemAtPath:path error:nil];
 }
 
-// The update scripts verify the Developer Team ID, signature and notarization
-// before installing. Read it from the process environment first, then from the
-// saved preference (which the Updates tab can edit).
-- (NSString *)configuredTeamID {
-    NSString *envID = [self trim:[[NSProcessInfo processInfo].environment objectForKey:@"MACSIDE_TEAM_ID"]];
-    if (envID.length) {
-        return envID;
-    }
-    NSString *saved = [self trim:[[NSUserDefaults standardUserDefaults] stringForKey:MacSideTeamIDKey]];
-    if (saved.length) {
-        return saved;
-    }
-    return [self trim:self.teamIDField.stringValue];
-}
-
+// Update verification is checksum-based inside app-update.sh /
+// verify-release.sh (the release SHA256SUMS must match the download), so no
+// identity environment is passed: the plain app environment is enough.
 - (NSDictionary *)updateEnvironment {
-    NSMutableDictionary *env = [[self appEnvironment] mutableCopy];
-    NSString *teamID = [self configuredTeamID];
-    if (teamID.length) {
-        env[@"MACSIDE_TEAM_ID"] = teamID;
-    }
-    if ([self allowUnverifiedUpdates]) {
-        env[@"MACSIDE_ALLOW_UNSIGNED_UPDATES"] = @"1";
-    }
-    return env;
+    return [self appEnvironment];
 }
 
 - (NSDictionary *)appEnvironment {
@@ -3961,15 +3965,91 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
         ?: [[NSBundle mainBundle] objectForInfoDictionaryKey:@"CFBundleShortVersionString"]
         ?: @"?";
     self.currentVersionLabel.stringValue = [NSString stringWithFormat:@"Installed version: %@", version];
-    if (self.installedVersionUnderCheckLabel) {
-        self.installedVersionUnderCheckLabel.stringValue = [NSString stringWithFormat:@"Installed version: %@", version];
+}
+
+// Helper scripts print human-readable diagnostics to stderr and one JSON
+// object to stdout; the app merges both streams into one pipe, so parsing
+// the whole blob fails whenever a diagnostic precedes the JSON. Find the
+// JSON object instead: try the full output, then each line from the end
+// (the scripts always print their JSON last).
+- (NSDictionary *)jsonFromOutput:(NSString *)output {
+    if (!output.length) {
+        return @{};
+    }
+    NSDictionary *(^parse)(NSString *) = ^NSDictionary *(NSString *text) {
+        NSData *data = [text dataUsingEncoding:NSUTF8StringEncoding];
+        NSDictionary *json = [NSJSONSerialization JSONObjectWithData:data ?: [NSData data] options:0 error:nil];
+        return [json isKindOfClass:[NSDictionary class]] ? json : nil;
+    };
+    NSDictionary *json = parse(output);
+    if (json) {
+        return json;
+    }
+    NSArray<NSString *> *lines = [output componentsSeparatedByCharactersInSet:
+        [NSCharacterSet newlineCharacterSet]];
+    for (NSString *line in [lines reverseObjectEnumerator]) {
+        NSString *trimmed = [self trim:line];
+        NSRange brace = [trimmed rangeOfString:@"{"];
+        if (brace.location == NSNotFound) {
+            continue;
+        }
+        json = parse([trimmed substringFromIndex:brace.location]);
+        if (json) {
+            return json;
+        }
+    }
+    return @{};
+}
+
+// Light markdown cleanup so release notes read as plain text in a label:
+// drop code-fence lines, heading hashes, and inline backticks.
+- (NSString *)readableReleaseNotes:(NSString *)notes {
+    NSMutableArray<NSString *> *kept = [NSMutableArray array];
+    for (NSString *line in [notes componentsSeparatedByCharactersInSet:
+         [NSCharacterSet newlineCharacterSet]]) {
+        NSString *trimmed = [self trim:line];
+        if ([trimmed hasPrefix:@"```"]) {
+            continue;
+        }
+        NSString *clean = [trimmed stringByReplacingOccurrencesOfString:@"`" withString:@""];
+        clean = [clean stringByReplacingOccurrencesOfString:@"**" withString:@""];
+        while ([clean hasPrefix:@"#"]) {
+            clean = [[clean substringFromIndex:1] stringByTrimmingCharactersInSet:
+                     [NSCharacterSet whitespaceCharacterSet]];
+        }
+        if (clean.length) {
+            [kept addObject:clean];
+        }
+    }
+    NSString *joined = [kept componentsJoinedByString:@"\n"];
+    if (joined.length > 700) {
+        joined = [NSString stringWithFormat:@"%@…", [joined substringToIndex:700]];
+    }
+    return joined;
+}
+
+// Status line at the top of the Updates tab. The kind drives the color
+// (re-applied by applyMacTheme after every theme walk resets label colors).
+- (void)setUpdateStatusText:(NSString *)text kind:(NSString *)kind {
+    self.updateStatusKind = kind ?: @"idle";
+    if (self.updateStatusLabel) {
+        self.updateStatusLabel.stringValue = text ?: @"";
+        [self applyUpdateStatusColor];
     }
 }
 
-- (NSDictionary *)jsonFromOutput:(NSString *)output {
-    NSData *data = [output dataUsingEncoding:NSUTF8StringEncoding];
-    NSDictionary *json = [NSJSONSerialization JSONObjectWithData:data ?: [NSData data] options:0 error:nil];
-    return [json isKindOfClass:[NSDictionary class]] ? json : @{};
+- (void)applyUpdateStatusColor {
+    if (!self.updateStatusLabel) {
+        return;
+    }
+    NSDictionary *palette = MacSideThemes[[self savedMacTheme]] ?: MacSideThemes[@"standard"];
+    if ([self.updateStatusKind isEqualToString:@"available"]) {
+        self.updateStatusLabel.textColor = [self themeColor:@"accent" palette:palette];
+    } else if ([self.updateStatusKind isEqualToString:@"error"]) {
+        self.updateStatusLabel.textColor = [NSColor systemRedColor];
+    } else {
+        self.updateStatusLabel.textColor = [self themeColor:@"text" palette:palette];
+    }
 }
 
 - (void)autoUpdate {
@@ -3985,6 +4065,7 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
     self.checkUpdateButton.enabled = NO;
     self.installUpdateButton.enabled = NO;
     self.autoUpdateButton.enabled = NO;
+    [self setUpdateStatusText:@"Checking GitHub for updates…" kind:@"checking"];
     [self setUpdateLog:@"Checking GitHub for updates...\n"];
     NSString *script = [[self runtimePath] stringByAppendingPathComponent:@"scripts/app-update.sh"];
     __weak typeof(self) weakSelf = self;
@@ -4018,25 +4099,34 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
                        strongSelf.latestVersionLabel.stringValue = [NSString stringWithFormat:@"Latest version: %@", json[@"latest"]];
                    }
                    NSString *notes = json[@"notes"] ?: json[@"release_notes"];
-                   strongSelf.releaseNotesLabel.stringValue = ([notes isKindOfClass:[NSString class]] && [notes length])
-                       ? [NSString stringWithFormat:@"Release notes: %@", notes]
-                       : @"Release notes: see the project's GitHub releases page.";
-                   strongSelf.releaseNotesURL = [json[@"url"] isKindOfClass:[NSString class]] ? json[@"url"] : @"https://github.com/Blazey485/MacSide/releases";
-                   NSString *teamID = [strongSelf configuredTeamID];
-                   strongSelf.verificationStatusLabel.stringValue = teamID.length
-                       ? [NSString stringWithFormat:@"Verified updates enabled for Team ID %@.", teamID]
-                       : @"Verification unavailable: enter your Developer Team ID below. Updates fail closed without it.";
+                   NSString *readable = ([notes isKindOfClass:[NSString class]] && [notes length])
+                       ? [strongSelf readableReleaseNotes:notes]
+                       : @"";
+                   strongSelf.releaseNotesLabel.stringValue = readable.length
+                       ? readable
+                       : @"No release notes were included with this release. Open the release page to read them on GitHub.";
+                   NSString *pageURL = json[@"url"];
+                   strongSelf.releaseNotesURL = ([pageURL isKindOfClass:[NSString class]]
+                                                  && [pageURL hasPrefix:@"https://"])
+                       ? pageURL
+                       : @"https://github.com/Blazey485/MacSide/releases";
                    strongSelf.checkUpdateButton.enabled = YES;
                    strongSelf.autoUpdateButton.enabled = YES;
-                   if (ok && available && strongSelf.autoInstallAfterCheck) {
-                       if (teamID.length) {
-                           [strongSelf installUpdateWithConfirmation:NO];
-                       } else {
-                           strongSelf.installUpdateButton.enabled = NO;
-                           [strongSelf appendUpdateLog:@"Automatic install skipped: no Developer Team ID is configured, so the update cannot be verified.\n"];
-                       }
+                   if (!ok) {
+                       [strongSelf setUpdateStatusText:message kind:@"error"];
+                       strongSelf.installUpdateButton.enabled = NO;
+                   } else if (available && strongSelf.autoInstallAfterCheck) {
+                       // Automatic updates are on: install now. The script
+                       // verifies the SHA-256 checksum before installing.
+                       [strongSelf appendUpdateLog:@"New version found — installing automatically (checksum-verified).\n"];
+                       [strongSelf installUpdateWithConfirmation:NO];
                    } else {
-                       strongSelf.installUpdateButton.enabled = ok && available && ([strongSelf configuredTeamID].length > 0 || [strongSelf allowUnverifiedUpdates]);
+                       strongSelf.installUpdateButton.enabled = available;
+                       if (available) {
+                           [strongSelf setUpdateStatusText:[NSString stringWithFormat:@"Update available: version %@ — press Install update.", json[@"latest"] ?: @""] kind:@"available"];
+                       } else {
+                           [strongSelf setUpdateStatusText:[NSString stringWithFormat:@"You're up to date (version %@).", json[@"current"] ?: @""] kind:@"uptodate"];
+                       }
                    }
                }];
 }
@@ -4046,7 +4136,7 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
 }
 
 - (void)openReleaseNotes {
-    NSURL *url = [NSURL URLWithString:self.releaseNotesURL ?: @"https://github.com/niksan/MacSide/releases"];
+    NSURL *url = [NSURL URLWithString:self.releaseNotesURL ?: @"https://github.com/Blazey485/MacSide/releases"];
     if (url) {
         [[NSWorkspace sharedWorkspace] openURL:url];
     }
@@ -4060,6 +4150,7 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
     self.checkUpdateButton.enabled = NO;
     self.installUpdateButton.enabled = NO;
     self.autoUpdateButton.enabled = NO;
+    [self setUpdateStatusText:@"Downloading update — verified against the release SHA256SUMS before installing…" kind:@"installing"];
     [self setUpdateLog:@"Downloading and installing update...\n"];
     NSString *script = [[self runtimePath] stringByAppendingPathComponent:@"scripts/app-update.sh"];
     __weak typeof(self) weakSelf = self;
@@ -4076,12 +4167,13 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
                    [strongSelf appendUpdateLog:[NSString stringWithFormat:@"%@\n", message]];
                    if (!ok) {
                        // app-update.sh and verify-release.sh print the exact
-                       // signature/notarization/hash failure to stderr; keep it
-                       // visible instead of hiding it behind "update failed".
+                       // checksum/safety failure to stderr; keep it visible
+                       // instead of hiding it behind "update failed".
                        NSString *details = [strongSelf lastOutputLines:output count:4];
                        if (details.length) {
                            [strongSelf appendUpdateLog:[NSString stringWithFormat:@"Verification details:\n%@\n", details]];
                        }
+                       [strongSelf setUpdateStatusText:message kind:@"error"];
                        strongSelf.checkUpdateButton.enabled = YES;
                        strongSelf.autoUpdateButton.enabled = YES;
                        NSString *alertMessage = details.length
@@ -4096,6 +4188,10 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
                        // remember the real version until it restarts.
                        strongSelf.installedVersionOverride = json[@"version"];
                        strongSelf.currentVersionLabel.stringValue = [NSString stringWithFormat:@"Installed version: %@", json[@"version"]];
+                       strongSelf.latestVersionLabel.stringValue = [NSString stringWithFormat:@"Latest version: %@", json[@"version"]];
+                       [strongSelf setUpdateStatusText:[NSString stringWithFormat:@"Updated to version %@. Restart to finish updating the app shell.", json[@"version"]] kind:@"uptodate"];
+                   } else {
+                       [strongSelf setUpdateStatusText:@"Update installed. Restart to finish updating the app shell." kind:@"uptodate"];
                    }
                    if (wasRunning) {
                        // An update restart is not a manual stop: do not let
@@ -4117,27 +4213,26 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
                }];
 }
 
+// What the opt-in automatic-update switch actually does, spelled out under
+// the switch so it is unambiguous: check on open and install automatically.
+- (void)refreshAutoUpdateDetail {
+    if (!self.autoUpdateDetailLabel) {
+        return;
+    }
+    BOOL enabled = [[NSUserDefaults standardUserDefaults] boolForKey:@"MacSideAutoUpdate"];
+    self.autoUpdateDetailLabel.stringValue = enabled
+        ? @"On: when MacSide opens, it checks GitHub and installs a new version automatically after verifying its SHA-256 checksum. You'll be prompted to restart to finish updating the app shell."
+        : @"Off: MacSide still tells you when a new version is available here, but nothing downloads or installs until you press Check for updates, then Install update.";
+}
+
 - (void)toggleAutoUpdate {
     BOOL enabled = self.autoUpdateButton.state == NSControlStateValueOn;
     [[NSUserDefaults standardUserDefaults] setBool:enabled forKey:@"MacSideAutoUpdate"];
     [[NSUserDefaults standardUserDefaults] synchronize];
+    [self refreshAutoUpdateDetail];
     if (enabled) {
         [self autoUpdate];
     }
-}
-
-- (BOOL)allowUnverifiedUpdates {
-    return [[NSUserDefaults standardUserDefaults] boolForKey:@"MacSideAllowUnverifiedUpdates"];
-}
-
-- (void)toggleAllowUnverifiedUpdates {
-    BOOL enabled = self.allowUnverifiedUpdatesButton.state == NSControlStateValueOn;
-    [[NSUserDefaults standardUserDefaults] setBool:enabled forKey:@"MacSideAllowUnverifiedUpdates"];
-    [[NSUserDefaults standardUserDefaults] synchronize];
-}
-
-- (BOOL)canInstallUpdates {
-    return [self configuredTeamID].length > 0 || [self allowUnverifiedUpdates];
 }
 
 - (NSString *)shellQuote:(NSString *)value {
@@ -4403,16 +4498,29 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
 }
 
 // Tab content scrolls instead of compressing labels when the window is short.
+// The caller's content view is wrapped in a flipped container used as the
+// scroll document view: growth then extends downward from origin (0, 0), so
+// selecting the tab always shows the top instead of stranding the first
+// rows above the clip view (the clipped-at-top bug with unflipped docs).
 - (NSScrollView *)scrollableTabView:(NSView *)content {
     content.translatesAutoresizingMaskIntoConstraints = NO;
     [self constrainLabelsToContentWidth:content content:content];
+    MacSideFlippedView *flipped = [[MacSideFlippedView alloc] init];
+    flipped.translatesAutoresizingMaskIntoConstraints = NO;
+    [flipped addSubview:content];
     NSScrollView *scroll = [[NSScrollView alloc] initWithFrame:NSMakeRect(0, 0, 460, 360)];
     scroll.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
     scroll.hasVerticalScroller = YES;
     scroll.drawsBackground = NO;
-    scroll.documentView = content;
-    [content.widthAnchor constraintEqualToAnchor:scroll.widthAnchor].active = YES;
-    [content.heightAnchor constraintGreaterThanOrEqualToAnchor:scroll.heightAnchor].active = YES;
+    scroll.documentView = flipped;
+    [NSLayoutConstraint activateConstraints:@[
+        [content.topAnchor constraintEqualToAnchor:flipped.topAnchor],
+        [content.leadingAnchor constraintEqualToAnchor:flipped.leadingAnchor],
+        [content.trailingAnchor constraintEqualToAnchor:flipped.trailingAnchor],
+        [content.bottomAnchor constraintEqualToAnchor:flipped.bottomAnchor],
+        [flipped.widthAnchor constraintEqualToAnchor:scroll.widthAnchor],
+        [flipped.heightAnchor constraintGreaterThanOrEqualToAnchor:scroll.heightAnchor]
+    ]];
     return scroll;
 }
 
@@ -4971,7 +5079,15 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
     NSColor *line = [self themeColor:@"line" palette:palette];
 
     for (NSView *child in view.subviews) {
-        if ([child isKindOfClass:[NSButton class]]) {
+        if ([child.identifier isEqualToString:MacSideCardIdentifier]) {
+            // Raised card: control fill on the surface tab page, defined by a
+            // line-colored border so it stays visible in every theme.
+            child.wantsLayer = YES;
+            child.layer.backgroundColor = [self themeCGColor:@"control" palette:palette];
+            child.layer.borderColor = [self themeCGColor:@"line" palette:palette];
+            child.layer.borderWidth = 1;
+            child.layer.cornerRadius = 10;
+        } else if ([child isKindOfClass:[NSButton class]]) {
             NSButton *button = (NSButton *)child;
             button.bezelColor = control;
             button.contentTintColor = [NSColor whiteColor];
@@ -5064,6 +5180,10 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
     }
     self.headerStatus.textColor = [self themeColor:@"muted" palette:palette];
     self.deviceStatus.textColor = [self themeColor:@"muted" palette:palette];
+    // The walk reset every label to the palette text color; restore the
+    // Updates status line's semantic color (accent when available, red on
+    // error) so it survives theme switches.
+    [self applyUpdateStatusColor];
     [self refreshThemeButtons];
     [self updateThemeStatus];
 }
@@ -5396,14 +5516,6 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
         [self performSelector:@selector(refreshConnectionInfo) withObject:nil afterDelay:0.5];
         return;
     }
-    if (notification.object == self.teamIDField) {
-        NSString *teamID = [self trim:self.teamIDField.stringValue];
-        [[NSUserDefaults standardUserDefaults] setObject:teamID forKey:MacSideTeamIDKey];
-        self.verificationStatusLabel.stringValue = teamID.length
-            ? [NSString stringWithFormat:@"Verified updates enabled for Team ID %@.", teamID]
-            : @"Verification unavailable: enter your Developer Team ID. Updates fail closed without it.";
-        self.installUpdateButton.enabled = NO; // Re-check after changing verification settings.
-    }
 }
 
 - (void)tabView:(NSTabView *)tabView didSelectTabViewItem:(NSTabViewItem *)tabViewItem {
@@ -5664,70 +5776,90 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
     return [self scrollableTabView:view];
 }
 
+// A themed card (see MacSideCardIdentifier) with 12pt inset content.
+- (NSView *)updatesCardWithViews:(NSArray<NSView *> *)views {
+    NSView *card = [[NSView alloc] init];
+    card.translatesAutoresizingMaskIntoConstraints = NO;
+    card.identifier = MacSideCardIdentifier;
+    NSStackView *inner = [NSStackView stackViewWithViews:views];
+    inner.translatesAutoresizingMaskIntoConstraints = NO;
+    inner.orientation = NSUserInterfaceLayoutOrientationVertical;
+    inner.alignment = NSLayoutAttributeLeading;
+    inner.spacing = 6;
+    [card addSubview:inner];
+    [NSLayoutConstraint activateConstraints:@[
+        [inner.topAnchor constraintEqualToAnchor:card.topAnchor constant:12],
+        [inner.leadingAnchor constraintEqualToAnchor:card.leadingAnchor constant:12],
+        [inner.trailingAnchor constraintEqualToAnchor:card.trailingAnchor constant:-12],
+        [inner.bottomAnchor constraintEqualToAnchor:card.bottomAnchor constant:-12]
+    ]];
+    return card;
+}
+
 - (NSView *)updatesTabView {
     NSView *view = [[NSView alloc] init];
 
-    self.currentVersionLabel = [self label:@"Installed version: ?" size:14 bold:YES];
+    // Card 1: installed vs latest at a glance, with the current status.
+    NSTextField *versionTitle = [self label:@"Version" size:13 bold:YES];
+    self.currentVersionLabel = [self label:@"Installed version: ?" size:15 bold:YES];
     self.latestVersionLabel = [self label:@"Latest version: not checked" size:13 bold:NO];
-    self.lastCheckedLabel = [self label:@"Last checked: never" size:12 bold:NO];
-    NSTextField *teamLabel = [self label:@"Developer Team ID (required for verified updates)" size:12 bold:YES];
-    self.teamIDField = [[NSTextField alloc] init];
-    self.teamIDField.translatesAutoresizingMaskIntoConstraints = NO;
-    self.teamIDField.stringValue = [self configuredTeamID];
-    self.teamIDField.placeholderString = @"ABCDE12345";
-    self.teamIDField.font = [self fontForSize:13 bold:NO];
-    self.teamIDField.delegate = self;
-    [self.teamIDField.widthAnchor constraintEqualToConstant:130].active = YES;
-    NSStackView *teamRow = [NSStackView stackViewWithViews:@[teamLabel, self.teamIDField]];
-    teamRow.orientation = NSUserInterfaceLayoutOrientationHorizontal;
-    teamRow.alignment = NSLayoutAttributeCenterY;
-    teamRow.spacing = 8;
-    [self markWrappableRow:teamRow];
-    self.verificationStatusLabel = [self label:[self configuredTeamID].length
-        ? [NSString stringWithFormat:@"Verified updates enabled for Team ID %@.", [self configuredTeamID]]
-        : @"Verification unavailable: enter your Developer Team ID. Updates fail closed without it."
-                                           size:12 bold:NO];
-    self.releaseNotesLabel = [self label:@"Release notes: not checked" size:12 bold:NO];
+    self.updateStatusLabel = [self label:@"Not checked yet — press Check for updates." size:13 bold:YES];
+    self.updateStatusLabel.maximumNumberOfLines = 0;
+    self.updateStatusKind = @"idle";
+    self.lastCheckedLabel = [self label:@"Last checked: never" size:11 bold:NO];
+    NSView *versionCard = [self updatesCardWithViews:@[
+        versionTitle, self.currentVersionLabel, self.latestVersionLabel,
+        self.updateStatusLabel, self.lastCheckedLabel
+    ]];
+
+    // Card 2: readable release-notes summary.
+    NSTextField *notesTitle = [self label:@"Release notes" size:13 bold:YES];
+    self.releaseNotesLabel = [self label:@"Not checked yet. Press Check for updates to see what's new." size:12 bold:NO];
+    self.releaseNotesLabel.maximumNumberOfLines = 0;
     NSButton *notes = [self button:@"Open release notes" action:@selector(openReleaseNotes)];
-    self.checkUpdateButton = [self button:@"Check for updates" action:@selector(checkForUpdates)];
-    self.installedVersionUnderCheckLabel = [self label:@"Installed version: ?" size:12 bold:NO];
-    self.installUpdateButton = [self button:@"Install update" action:@selector(installUpdateButtonPressed)];
-    self.installUpdateButton.enabled = NO;
+    NSView *notesCard = [self updatesCardWithViews:@[notesTitle, self.releaseNotesLabel, notes]];
+
+    // Card 3: what automatic updating does, unambiguously.
+    NSTextField *autoTitle = [self label:@"Automatic updates" size:13 bold:YES];
     self.autoUpdateButton = [[MacSideButton alloc] init];
     self.autoUpdateButton.translatesAutoresizingMaskIntoConstraints = NO;
     self.autoUpdateButton.title = @"Update automatically when MacSide opens";
     self.autoUpdateButton.buttonType = NSButtonTypeSwitch;
     self.autoUpdateButton.target = self;
     self.autoUpdateButton.action = @selector(toggleAutoUpdate);
+    self.autoUpdateButton.state = [[NSUserDefaults standardUserDefaults] boolForKey:@"MacSideAutoUpdate"] ? NSControlStateValueOn : NSControlStateValueOff;
+    self.autoUpdateDetailLabel = [self label:@"" size:12 bold:NO];
+    self.autoUpdateDetailLabel.maximumNumberOfLines = 0;
+    [self refreshAutoUpdateDetail];
+    NSTextField *integrityNote = [self label:@"Downloads are verified against the release's SHA256SUMS checksum before anything is installed; a mismatch refuses the update. Your devices and tokens always stay on this Mac." size:12 bold:NO];
+    integrityNote.maximumNumberOfLines = 0;
+    NSView *autoCard = [self updatesCardWithViews:@[
+        autoTitle, self.autoUpdateButton, self.autoUpdateDetailLabel, integrityNote
+    ]];
 
-    self.allowUnverifiedUpdatesButton = [[MacSideButton alloc] init];
-    self.allowUnverifiedUpdatesButton.translatesAutoresizingMaskIntoConstraints = NO;
-    self.allowUnverifiedUpdatesButton.title = @"Allow unverified updates (no Apple Team ID)";
-    self.allowUnverifiedUpdatesButton.buttonType = NSButtonTypeSwitch;
-    self.allowUnverifiedUpdatesButton.target = self;
-    self.allowUnverifiedUpdatesButton.action = @selector(toggleAllowUnverifiedUpdates);
-    self.allowUnverifiedUpdatesButton.state = [[NSUserDefaults standardUserDefaults] boolForKey:@"MacSideAllowUnverifiedUpdates"] ? NSControlStateValueOn : NSControlStateValueOff;
-
-    NSStackView *buttons = [NSStackView stackViewWithViews:@[self.checkUpdateButton, self.installUpdateButton, self.autoUpdateButton]];
-    NSStackView *unverifiedRow = [NSStackView stackViewWithViews:@[self.allowUnverifiedUpdatesButton]];
-    unverifiedRow.orientation = NSUserInterfaceLayoutOrientationHorizontal;
-    unverifiedRow.spacing = 8;
+    // Primary actions.
+    self.checkUpdateButton = [self button:@"Check for updates" action:@selector(checkForUpdates)];
+    self.installUpdateButton = [self button:@"Install update" action:@selector(installUpdateButtonPressed)];
+    self.installUpdateButton.enabled = NO;
+    NSStackView *buttons = [NSStackView stackViewWithViews:@[self.checkUpdateButton, self.installUpdateButton]];
     buttons.orientation = NSUserInterfaceLayoutOrientationHorizontal;
-    buttons.spacing = 12;
+    buttons.alignment = NSLayoutAttributeCenterY;
+    buttons.spacing = 10;
     [self markWrappableRow:buttons];
 
+    // Update log as an intentional sunken panel.
     NSTextField *logLabel = [self label:@"Update log" size:12 bold:YES];
     self.updateLogView = [self textView:@"" editable:NO];
     NSScrollView *logScroll = [self scrollForTextView:self.updateLogView];
-    [logScroll.heightAnchor constraintGreaterThanOrEqualToConstant:260].active = YES;
+    logScroll.identifier = MacSideLogPanelIdentifier;
+    [logScroll.heightAnchor constraintGreaterThanOrEqualToConstant:240].active = YES;
 
     NSStackView *stack = [NSStackView stackViewWithViews:@[
-        self.currentVersionLabel, self.latestVersionLabel, self.lastCheckedLabel,
-        teamRow, self.verificationStatusLabel, self.releaseNotesLabel, notes,
-        buttons, unverifiedRow, self.installedVersionUnderCheckLabel, logLabel, logScroll
+        versionCard, notesCard, autoCard, buttons, logLabel, logScroll
     ]];
     stack.translatesAutoresizingMaskIntoConstraints = NO;
     stack.orientation = NSUserInterfaceLayoutOrientationVertical;
+    stack.alignment = NSLayoutAttributeLeading;
     stack.spacing = 12;
     [view addSubview:stack];
     [NSLayoutConstraint activateConstraints:@[
@@ -5736,6 +5868,11 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
         [stack.trailingAnchor constraintEqualToAnchor:view.trailingAnchor constant:-16],
         [stack.bottomAnchor constraintEqualToAnchor:view.bottomAnchor constant:-16]
     ]];
+    // The outer stack is leading-aligned, so cards would otherwise hug their
+    // content width; stretch them (and the log panel) to the full row width.
+    for (NSView *fullWidthView in @[versionCard, notesCard, autoCard, logScroll]) {
+        [fullWidthView.widthAnchor constraintEqualToAnchor:stack.widthAnchor].active = YES;
+    }
     return [self scrollableTabView:view];
 }
 
