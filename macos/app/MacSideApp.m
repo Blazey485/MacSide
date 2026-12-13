@@ -35,6 +35,12 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
 // Buttons and pickers show a pointing hand on hover so it is obvious they are
 // clickable, including the borderless theme cards.
 @interface MacSideButton : NSButton
+// Title colors set by the theme walk: white on dark control backgrounds, the
+// palette text color on the light theme (white on its pale control color
+// would be invisible); disabled buttons use the palette muted color so they
+// stay readable instead of ghosting out. Defaults before any theme applies.
+@property (nonatomic, strong) NSColor *macSideTitleColor;
+@property (nonatomic, strong) NSColor *macSideDisabledTitleColor;
 @end
 
 @implementation MacSideButton
@@ -52,8 +58,9 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
     }
 }
 
-// Button labels should always be white on the dark control backgrounds,
-// regardless of accent tinting or the current appearance.
+// Button labels are white on the dark control backgrounds regardless of
+// accent tinting or the current appearance; the light theme overrides via
+// macSideTitleColor (set from the palette in applyThemeToView:).
 - (void)setTitle:(NSString *)title {
     [super setTitle:title ?: @""];
     [self refreshWhiteTitle];
@@ -64,11 +71,33 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
     [self refreshWhiteTitle];
 }
 
+- (void)setMacSideTitleColor:(NSColor *)color {
+    _macSideTitleColor = color;
+    [self refreshWhiteTitle];
+}
+
+- (void)setMacSideDisabledTitleColor:(NSColor *)color {
+    _macSideDisabledTitleColor = color;
+    [self refreshWhiteTitle];
+}
+
+// An attributed title overrides AppKit's automatic disabled dimming, leaving
+// disabled buttons with full-strength white (or palette) titles — invisible
+// on the light theme's pale bezels. Use the system disabled text color while
+// disabled so the control still reads as a (greyed-out) button.
+- (void)setEnabled:(BOOL)enabled {
+    [super setEnabled:enabled];
+    [self refreshWhiteTitle];
+}
+
 - (void)refreshWhiteTitle {
     NSString *title = [super title] ?: @"";
     NSFont *font = [super font] ?: [NSFont preferredFontForTextStyle:NSFontTextStyleBody options:@{}];
+    NSColor *color = self.isEnabled
+        ? (self.macSideTitleColor ?: [NSColor whiteColor])
+        : (self.macSideDisabledTitleColor ?: [NSColor disabledControlTextColor]);
     NSAttributedString *attributed = [[NSAttributedString alloc] initWithString:title attributes:@{
-        NSForegroundColorAttributeName: [NSColor whiteColor],
+        NSForegroundColorAttributeName: color,
         NSFontAttributeName: font
     }];
     [super setAttributedTitle:attributed];
@@ -337,89 +366,90 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
     MacSideThemes = @{
         @"standard": @{
             @"label": @"Standard", @"dark": @YES,
-            @"bg": @"#111820", @"surface": @"#151d27", @"control": @"#1d2835",
+            @"bg": @"#111820", @"surface": @"#1a232f", @"control": @"#24344a",
             @"accent": @"#6ee7b7", @"text": @"#e9f0f8", @"muted": @"#94a8bd",
-            @"line": @"#3b5675"
+            @"line": @"#4d6f96"
         },
         @"oled": @{
             @"label": @"OLED", @"dark": @YES,
-            @"bg": @"#000000", @"surface": @"#050505", @"control": @"#141414",
+            @"bg": @"#000000", @"surface": @"#0a0d0b", @"control": @"#1a201d",
             @"accent": @"#66ffc2", @"text": @"#f2fff9", @"muted": @"#8aa398",
-            @"line": @"#3a5148"
+            @"line": @"#557a68"
         },
         @"contrast": @{
             @"label": @"Contrast", @"dark": @YES,
-            @"bg": @"#000000", @"surface": @"#050505", @"control": @"#1a1a00",
+            @"bg": @"#000000", @"surface": @"#0a0a02", @"control": @"#1f1f00",
             @"accent": @"#ffff4d", @"text": @"#ffffff", @"muted": @"#e6e6e6",
-            @"line": @"#777700"
+            @"line": @"#8a8a00"
         },
         @"ocean": @{
             @"label": @"Ocean", @"dark": @YES,
-            @"bg": @"#07111c", @"surface": @"#0b1b2a", @"control": @"#12304a",
+            @"bg": @"#07111c", @"surface": @"#0e2336", @"control": @"#173d5c",
             @"accent": @"#55c9ff", @"text": @"#e7f6ff", @"muted": @"#8fb7d4",
-            @"line": @"#2f5c82"
+            @"line": @"#3d739e"
         },
         @"sunset": @{
             @"label": @"Sunset", @"dark": @YES,
-            @"bg": @"#1a0d13", @"surface": @"#25121b", @"control": @"#43212f",
+            @"bg": @"#1a0d13", @"surface": @"#2d1723", @"control": @"#4a2436",
             @"accent": @"#ffa46b", @"text": @"#fff0e8", @"muted": @"#d9a9b2",
-            @"line": @"#77485c"
+            @"line": @"#8a5a70"
         },
         @"forest": @{
             @"label": @"Forest", @"dark": @YES,
-            @"bg": @"#08150f", @"surface": @"#0d1f16", @"control": @"#163523",
+            @"bg": @"#08150f", @"surface": @"#11281c", @"control": @"#1b3f2a",
             @"accent": @"#8ee58f", @"text": @"#eaffea", @"muted": @"#9fcaab",
-            @"line": @"#376849"
+            @"line": @"#478156"
         },
         @"violet": @{
             @"label": @"Violet", @"dark": @YES,
-            @"bg": @"#120c26", @"surface": @"#1d1740", @"control": @"#241b4a",
+            @"bg": @"#120c26", @"surface": @"#1f1845", @"control": @"#2f2364",
             @"accent": @"#a78bfa", @"text": @"#ece9ff", @"muted": @"#a79fd1",
-            @"line": @"#4a3f85"
+            @"line": @"#6658ad"
         },
         @"dracula": @{
             @"label": @"Dracula", @"dark": @YES,
-            @"bg": @"#262733", @"surface": @"#343746", @"control": @"#3a3b4c",
+            @"bg": @"#262733", @"surface": @"#343746", @"control": @"#44475e",
             @"accent": @"#ff79c6", @"text": @"#f2f2f2", @"muted": @"#b8b9c9",
-            @"line": @"#6272a4"
+            @"line": @"#7583b8"
         },
         @"nord": @{
             @"label": @"Nord", @"dark": @YES,
             @"bg": @"#2e3440", @"surface": @"#3b4252", @"control": @"#434c5e",
-            @"accent": @"#88c0d0", @"text": @"#eceff4", @"muted": @"#b6c0d4",
-            @"line": @"#5e6a80"
+            @"accent": @"#88c0d0", @"text": @"#eceff4", @"muted": @"#c6d2e4",
+            @"line": @"#7587a3"
         },
         @"solarized": @{
             @"label": @"Solarized", @"dark": @YES,
             @"bg": @"#002b36", @"surface": @"#073642", @"control": @"#0d4457",
-            @"accent": @"#268bd2", @"text": @"#9db6ba", @"muted": @"#93a1a1",
-            @"line": @"#146b84"
+            @"accent": @"#268bd2", @"text": @"#b3c9cd", @"muted": @"#a7b8b8",
+            @"line": @"#1d7f9c"
         },
         @"gruvbox": @{
             @"label": @"Gruvbox", @"dark": @YES,
-            @"bg": @"#282828", @"surface": @"#32302f", @"control": @"#3c3836",
+            @"bg": @"#282828", @"surface": @"#32302f", @"control": @"#443f3a",
             @"accent": @"#fabd2f", @"text": @"#ebdbb2", @"muted": @"#bdae93",
-            @"line": @"#7c6f64"
+            @"line": @"#8a7a68"
         },
         @"catppuccin": @{
             @"label": @"Catppuccin", @"dark": @YES,
             @"bg": @"#1e1e2e", @"surface": @"#313244", @"control": @"#45475a",
-            @"accent": @"#cba6f7", @"text": @"#cdd6f4", @"muted": @"#a6adc8",
-            @"line": @"#6c7086"
+            @"accent": @"#cba6f7", @"text": @"#cdd6f4", @"muted": @"#bcc3da",
+            @"line": @"#7d839e"
         },
         @"tokyonight": @{
             @"label": @"Tokyo Night", @"dark": @YES,
             @"bg": @"#1a1b26", @"surface": @"#24283b", @"control": @"#2f334d",
             @"accent": @"#7aa2f7", @"text": @"#c0caf5", @"muted": @"#9aa5ce",
-            @"line": @"#5a6086"
+            @"line": @"#6b739c"
         },
-        // A light palette that follows the system appearance instead of
-        // forcing Aqua on a dark Mac (and vice versa).
+        // A light palette. It forces the Aqua appearance (see applyMacTheme)
+        // so system-colored surfaces (tab strip, table cells, guide text,
+        // placeholders) stay legible instead of flipping with a dark system.
         @"light": @{
             @"label": @"Light (for weirdos)", @"dark": @NO,
             @"bg": @"#f2f4f7", @"surface": @"#ffffff", @"control": @"#e6ebf2",
             @"accent": @"#0a7d5a", @"text": @"#14202c", @"muted": @"#5b6b7c",
-            @"line": @"#b9c6d4"
+            @"line": @"#93a9bf"
         }
     };
     MacSideSwatchCache = [NSMutableDictionary dictionary];
@@ -3527,6 +3557,12 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
     tableCell.accessibilityLabel = [NSString stringWithFormat:@"%@, %@, %@",
         item[@"status"] ?: @"", item[@"name"] ?: @"", item[@"masked"] ?: @""];
     tableCell.accessibilityValue = [tableCell stringValue] ?: @"";
+    // The table uses the palette bg fill; system labelColor text would be
+    // illegible on it when the system appearance differs from the theme.
+    if ([tableCell isKindOfClass:[NSTextFieldCell class]]) {
+        NSDictionary *palette = MacSideThemes[[self savedMacTheme]] ?: MacSideThemes[@"standard"];
+        [(NSTextFieldCell *)tableCell setTextColor:[self themeColor:@"text" palette:palette]];
+    }
 }
 
 - (void)tableViewSelectionDidChange:(NSNotification *)notification {
@@ -4028,6 +4064,20 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
     return joined;
 }
 
+// Append a readable "what changed" section (the fetched release body,
+// cleaned and truncated) to the update log, so the log itself explains the
+// version being installed instead of only narrating download progress.
+- (void)appendReleaseNotesSummaryToLog:(NSString *)versionText notes:(NSString *)notesText {
+    NSString *readable = [self readableReleaseNotes:notesText ?: @""];
+    if (!readable.length) {
+        return;
+    }
+    NSString *heading = versionText.length
+        ? [NSString stringWithFormat:@"What's new in %@:", versionText]
+        : @"What's new:";
+    [self appendUpdateLog:[NSString stringWithFormat:@"\n%@\n%@\n", heading, readable]];
+}
+
 // Status line at the top of the Updates tab. The kind drives the color
 // (re-applied by applyMacTheme after every theme walk resets label colors).
 - (void)setUpdateStatusText:(NSString *)text kind:(NSString *)kind {
@@ -4105,6 +4155,9 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
                    strongSelf.releaseNotesLabel.stringValue = readable.length
                        ? readable
                        : @"No release notes were included with this release. Open the release page to read them on GitHub.";
+                   if (ok) {
+                       [strongSelf appendReleaseNotesSummaryToLog:json[@"latest"] notes:notes];
+                   }
                    NSString *pageURL = json[@"url"];
                    strongSelf.releaseNotesURL = ([pageURL isKindOfClass:[NSString class]]
                                                   && [pageURL hasPrefix:@"https://"])
@@ -4193,6 +4246,7 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
                    } else {
                        [strongSelf setUpdateStatusText:@"Update installed. Restart to finish updating the app shell." kind:@"uptodate"];
                    }
+                   [strongSelf appendReleaseNotesSummaryToLog:json[@"version"] notes:json[@"notes"]];
                    if (wasRunning) {
                        // An update restart is not a manual stop: do not let
                        // manualStopSSID suppress the restart or auto-start.
@@ -5077,11 +5131,20 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
     NSColor *control = [self themeColor:@"control" palette:palette];
     NSColor *text = [self themeColor:@"text" palette:palette];
     NSColor *line = [self themeColor:@"line" palette:palette];
+    BOOL dark = [palette[@"dark"] boolValue];
+    // Surface recipe, applied consistently so nothing melts into its
+    // surroundings in any theme: raised cards and buttons use the control
+    // fill with a line border; sunken panels (log boxes, editable fields,
+    // the device table) use the darker of bg/control with the same line
+    // border. Button titles are white on dark themes and the palette text
+    // color on light (white on the light control color would be invisible).
+    NSColor *buttonTitleColor = dark ? [NSColor whiteColor] : text;
+    NSColor *buttonTintColor = dark ? [NSColor whiteColor] : [self themeColor:@"accent" palette:palette];
+    NSColor *sunken = dark ? [self themeColor:@"bg" palette:palette] : control;
+    NSString *sunkenKey = dark ? @"bg" : @"control";
 
     for (NSView *child in view.subviews) {
         if ([child.identifier isEqualToString:MacSideCardIdentifier]) {
-            // Raised card: control fill on the surface tab page, defined by a
-            // line-colored border so it stays visible in every theme.
             child.wantsLayer = YES;
             child.layer.backgroundColor = [self themeCGColor:@"control" palette:palette];
             child.layer.borderColor = [self themeCGColor:@"line" palette:palette];
@@ -5090,30 +5153,50 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
         } else if ([child isKindOfClass:[NSButton class]]) {
             NSButton *button = (NSButton *)child;
             button.bezelColor = control;
-            button.contentTintColor = [NSColor whiteColor];
+            button.contentTintColor = buttonTintColor;
+            if ([button isKindOfClass:[MacSideButton class]]) {
+                [(MacSideButton *)button setMacSideTitleColor:buttonTitleColor];
+                [(MacSideButton *)button setMacSideDisabledTitleColor:[self themeColor:@"muted" palette:palette]];
+            }
         } else if ([child isKindOfClass:[NSTextField class]]) {
             NSTextField *field = (NSTextField *)child;
             field.textColor = text;
             field.drawsBackground = field.editable;
             if (field.editable) {
-                field.backgroundColor = control;
+                // NOTE: do not layer-back editable fields for a rounded
+                // border — a layer-backed NSTextField renders its text into
+                // the layer and goes stale on frame changes (the port
+                // digits sank/clipped after a window resize). The bezel
+                // border plus the sunken fill is enough definition.
+                field.backgroundColor = sunken;
             }
         } else if ([child isKindOfClass:[NSTextView class]]) {
             NSTextView *textView = (NSTextView *)child;
             textView.drawsBackground = YES;
-            textView.backgroundColor = control;
+            textView.backgroundColor = sunken;
             textView.textColor = text;
             textView.insertionPointColor = text;
+            textView.textContainerInset = NSMakeSize(8, 8);
         } else if ([child isKindOfClass:[NSScrollView class]]) {
+            // Every nested scroll view in a tab is a log/panel box: sunken
+            // bg fill, line border, rounded corners. (The outer tab scroll
+            // view is the walk's root, never a child, so it is not restyled.)
             NSScrollView *scroll = (NSScrollView *)child;
             scroll.drawsBackground = YES;
-            scroll.backgroundColor = control;
+            scroll.backgroundColor = sunken;
             scroll.wantsLayer = YES;
-            scroll.layer.backgroundColor = [self themeCGColor:@"control" palette:palette];
+            scroll.layer.backgroundColor = [self themeCGColor:sunkenKey palette:palette];
+            scroll.layer.borderColor = [self themeCGColor:@"line" palette:palette];
+            scroll.layer.borderWidth = 1;
+            scroll.layer.cornerRadius = 8;
+            scroll.layer.masksToBounds = YES;
         } else if ([child isKindOfClass:[NSTableView class]]) {
             NSTableView *table = (NSTableView *)child;
-            table.backgroundColor = control;
+            table.backgroundColor = sunken;
             table.gridColor = line;
+            // Cell text colors are set per-cell in willDisplayCell:; force a
+            // redraw so the new palette applies to already-visible rows.
+            [table reloadData];
         }
         [self applyThemeToView:child palette:palette];
     }
@@ -5123,10 +5206,12 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
     NSString *name = [self savedMacTheme];
     NSDictionary *palette = MacSideThemes[name] ?: MacSideThemes[@"standard"];
     BOOL dark = [palette[@"dark"] boolValue];
-    // The light palette keeps the system appearance instead of forcing Aqua.
+    // The light palette forces Aqua: following a dark system appearance made
+    // every system-colored surface (tab strip, table text, guide text,
+    // placeholders) render dark-mode colors on the light surfaces.
     NSAppearance *appearance = dark
         ? [NSAppearance appearanceNamed:NSAppearanceNameDarkAqua]
-        : (NSApp.effectiveAppearance ?: [NSAppearance appearanceNamed:NSAppearanceNameAqua]);
+        : [NSAppearance appearanceNamed:NSAppearanceNameAqua];
     NSString *appearanceName = appearance.name;
 
     // Reassigning an identical appearance makes AppKit redraw the whole view
@@ -5147,6 +5232,10 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
         NSView *root = item.view;
         root.wantsLayer = YES;
         root.layer.backgroundColor = [self themeCGColor:@"surface" palette:palette];
+        // A line-colored edge defines the tab page against the window halo
+        // (bg) in themes where bg and surface are close (oled/contrast).
+        root.layer.borderColor = [self themeCGColor:@"line" palette:palette];
+        root.layer.borderWidth = 1;
         [self applyThemeToView:root palette:palette];
     }
     if (self.guideView) {
@@ -5175,7 +5264,15 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
         self.popoverStatus.textColor = muted;
         self.popoverSafeWiFiStatus.textColor = muted;
         if (self.popoverWiFiBox) {
+            // The walk does not style plain stack views; give the popover's
+            // Wi-Fi panel the same card treatment (surface fill is too close
+            // to the popover bg in oled/contrast to read as a panel without
+            // the line border and corners).
+            self.popoverWiFiBox.wantsLayer = YES;
             self.popoverWiFiBox.layer.backgroundColor = [self themeCGColor:@"surface" palette:palette];
+            self.popoverWiFiBox.layer.borderColor = [self themeCGColor:@"line" palette:palette];
+            self.popoverWiFiBox.layer.borderWidth = 1;
+            self.popoverWiFiBox.layer.cornerRadius = 8;
         }
     }
     self.headerStatus.textColor = [self themeColor:@"muted" palette:palette];
@@ -5390,6 +5487,9 @@ static NSMutableDictionary<NSString *, NSImage *> *MacSideSwatchCache;
     self.portField.font = [self fontForSize:13 bold:NO];
     self.portField.delegate = self;
     [self.portField.widthAnchor constraintEqualToConstant:70].active = YES;
+    // Match the button row height so the digits sit centered in the box
+    // instead of hugging its bottom edge.
+    [self.portField.heightAnchor constraintGreaterThanOrEqualToConstant:26].active = YES;
     self.startButton = [self button:@"Start" action:@selector(startServer)];
     self.stopButton = [self button:@"Stop" action:@selector(stopServer)];
     NSButton *refreshButton = [self button:@"Refresh devices" action:@selector(reloadDevices)];
