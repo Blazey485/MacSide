@@ -105,7 +105,7 @@ Guides are split for **App users** (MacSide.app/DMG) and **Developers/ZIP/termin
 | 🎛️ | **[Using the panel](docs/panel.md)** | Buttons, groups, themes, view options. |
 | 🧩 | **[Add your own buttons](docs/customization.md)** | Apps, custom scripts, Run in Terminal. |
 | 🛡️ | **[Permissions](docs/permissions.md)** | macOS permissions and fixes. |
-| 🔄 | **[Updates and releases](docs/updates-and-releases.md)** | Releases, downloads, in-app updates (incl. unverified toggle). |
+| 🔄 | **[Updates and releases](docs/updates-and-releases.md)** | Releases, downloads, checksum-verified in-app updates. |
 | 🧰 | **[Debugging](docs/debugging.md)** | Common problems and fixes. |
 | 🔐 | **[Security](docs/security.md)** | Auth, encryption, runtime state. |
 | 🌐 | **[HTTP API](docs/http-api.md)** | Endpoints and auth rules (Developers/ZIP). |

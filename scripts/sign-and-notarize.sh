@@ -16,13 +16,15 @@
 #   MACSIDE_NOTARY_KEYCHAIN_PROFILE  an existing notarytool profile
 #   APPLE_API_KEY (+ APPLE_API_KEY_ID, APPLE_API_ISSUER)  base64 .p8 API key
 #   APPLE_ID + APPLE_APP_PASSWORD + APPLE_TEAM_ID  temporary profile
-# Set MACSIDE_TEAM_ID to override the expected Team ID for the release gate.
+# APPLE_TEAM_ID is used only as a notarytool credential for that temporary
+# profile. It is not an update-verification requirement: GitHub releases are
+# unsigned and updaters verify SHA256SUMS checksums instead.
 set -eu
 
 APP_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 APP="$APP_DIR/MacSide.app"
 HELPER="$APP_DIR/scripts/verify-release.sh"
-TEAM_ID="${MACSIDE_TEAM_ID:-${APPLE_TEAM_ID:-}}"
+TEAM_ID="${APPLE_TEAM_ID:-}"
 
 die() {
     echo "sign-and-notarize: $*" >&2
@@ -307,11 +309,11 @@ fi
 
 /usr/bin/xcrun stapler staple "$APP" || die "stapling failed"
 /usr/bin/xcrun stapler validate "$APP" || die "stapled ticket validation failed"
-/bin/zsh "$HELPER" verify-app "$APP" "$TEAM_ID" || die "signed/notarized app failed verification"
+/bin/zsh "$HELPER" verify-app "$APP" || die "signed/notarized app failed verification"
 
 # Build a drag-to-Applications DMG from the signed, stapled app. Freshness was
 # already guaranteed before signing, so no rebuild is allowed here.
-MACSIDE_TEAM_ID="$TEAM_ID" MACSIDE_SKIP_APP_BUILD=1 MACSIDE_ALLOW_UNSIGNED=0 \
+MACSIDE_SKIP_APP_BUILD=1 \
     /bin/zsh "$APP_DIR/scripts/make-dmg.sh" "$APP_DIR/MacSide.dmg" || die "could not build DMG"
 
 # Notarize and staple the DMG too. The same credentials/profile used for the
@@ -331,9 +333,8 @@ fi
 /usr/bin/xcrun stapler staple "$DMG" || die "DMG stapling failed"
 /usr/bin/xcrun stapler validate "$DMG" || die "DMG stapled ticket validation failed"
 
-# Rebuild the download with the signed, stapled app inside. The gate in
-# make-release.sh now passes because the app is signed and notarized, and the
-# skip flag keeps it from rebuilding (which would invalidate the signature).
-MACSIDE_TEAM_ID="$TEAM_ID" MACSIDE_SKIP_LAUNCHER_BUILD=1 \
+# Rebuild the download with the signed, stapled app inside. The skip flag
+# keeps make-release.sh from rebuilding (which would invalidate the signature).
+MACSIDE_SKIP_LAUNCHER_BUILD=1 \
     /bin/zsh "$APP_DIR/scripts/make-release.sh" || die "could not rebuild release ZIP"
 echo "Signed and notarized release is ready (ZIP + DMG)."

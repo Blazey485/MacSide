@@ -3,18 +3,17 @@
 # SPDX-License-Identifier: MIT
 # Build MacSide.zip with only the files needed to run the app, plus SHA256SUMS.
 #
-# Publishing gate: by default this script refuses to package an app that is not
-# signed with the expected Team ID and notarized (checked with codesign/spctl).
-# MACSIDE_TEAM_ID (or APPLE_TEAM_ID) supplies the expected Team ID. Set
-# MACSIDE_ALLOW_UNSIGNED=1 to skip the gate for unsigned/community releases
-# (no Apple Developer account needed); users may need a one-time Gatekeeper bypass.
+# MacSide releases are unsigned community builds distributed only from GitHub
+# Releases (no Apple Developer account needed): users may need a one-time
+# Gatekeeper bypass for browser downloads. Integrity for updaters comes from
+# the SHA256SUMS manifest written below — every file in the ZIP plus the ZIP
+# itself — which in-app and terminal updates verify fail-closed before
+# installing anything.
 set -eu
 
 APP_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 APP="$APP_DIR/MacSide.app"
 OUT="${1:-$APP_DIR/MacSide.zip}"
-TEAM_ID="${MACSIDE_TEAM_ID:-${APPLE_TEAM_ID:-}}"
-ALLOW_UNSIGNED="${MACSIDE_ALLOW_UNSIGNED:-0}"
 HELPER="$APP_DIR/scripts/verify-release.sh"
 case "$OUT" in
     /*) ;;
@@ -35,19 +34,14 @@ if [ "$SKIP_APP_BUILD" != "1" ]; then
     fi
 fi
 
-# Optional signature gate. Unsigned releases are allowed when explicitly
-# requested (MACSIDE_ALLOW_UNSIGNED=1).
-if [ "$ALLOW_UNSIGNED" != "1" ]; then
-    if [ -z "$TEAM_ID" ]; then
-        echo "make-release: set MACSIDE_TEAM_ID (or APPLE_TEAM_ID), or use MACSIDE_ALLOW_UNSIGNED=1 for local builds." >&2
-        exit 1
-    fi
-    if [ ! -f "$HELPER" ]; then
-        echo "make-release: verification helper is missing." >&2
-        exit 1
-    fi
-    /bin/zsh "$HELPER" verify-app "$APP" "$TEAM_ID" || exit 1
+# Sanity-check the bundle before packaging: real app structure and an intact
+# signature (ad-hoc for local builds; Developer ID when sign-and-notarize.sh
+# has run). This never gates on who signed it.
+if [ ! -f "$HELPER" ]; then
+    echo "make-release: verification helper is missing." >&2
+    exit 1
 fi
+/bin/zsh "$HELPER" verify-app "$APP" || exit 1
 
 TMP="$(/usr/bin/mktemp -d /tmp/macside-release.XXXXXX)"
 trap '/bin/rm -rf "$TMP"' EXIT

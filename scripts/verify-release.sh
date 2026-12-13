@@ -4,13 +4,21 @@
 # Fail-closed verification for downloaded MacSide release archives.
 #
 # Usage:
-#   zsh scripts/verify-release.sh verify-release <zip> <dest> [manifest-url] [manifest-required]
-#   zsh scripts/verify-release.sh verify-app <app> [expected-team-id]
+#   zsh scripts/verify-release.sh verify-release <zip> <dest> [manifest-url]
+#   zsh scripts/verify-release.sh verify-app <app>
 #
-# No Team ID is committed to this repo (local builds are ad-hoc signed), so
-# MACSIDE_TEAM_ID is required. MACSIDE_MANIFEST_URL overrides the manifest
-# location. All network fetches use HTTPS with curl -fsSL (certificates are
-# always verified). This helper never extracts symlinks or paths outside the
+# MacSide releases are unsigned community builds distributed only from
+# GitHub Releases, so there is no Developer ID / Team ID to verify against.
+# Integrity comes from the release's SHA256SUMS manifest instead, and it is
+# ALWAYS required: the ZIP must have an entry in the manifest and its hash
+# must match BEFORE anything is extracted, every file the manifest lists
+# must match the extracted copy, and any extracted file the manifest does
+# not list is refused. Bundle checks are structural (real bundle, no symlink
+# tricks) plus a codesign verification of whatever signature the bundle
+# carries (local builds are ad-hoc signed). MACSIDE_MANIFEST_URL overrides
+# the manifest location. All network fetches use HTTPS with curl -fsSL
+# (certificates are always verified, redirects stay on HTTPS, downloads are
+# size-capped). This helper never extracts symlinks or paths outside the
 # expected MacSide/ tree, and never executes anything from the archive.
 set -eu
 
@@ -37,14 +45,15 @@ find_python() {
     return 1
 }
 
-# Verify a real, signed, notarized app bundle. The Team ID check is mandatory:
-# an ad-hoc signature or an unexpected identity is never accepted.
+# Verify the structure of an app bundle and that its signature (ad-hoc for
+# local/GitHub builds) is intact. Identity is not checked: unsigned
+# distribution means integrity is established by SHA256SUMS at download
+# time, not by who signed the bundle.
 verify_app() {
-    local app="$1" team="${2:-${MACSIDE_TEAM_ID:-}}"
-    local codesign actual path
+    local app="$1"
+    local codesign path
 
     [ -n "$app" ] || die "no app bundle supplied"
-    [ -n "$team" ] || die "MACSIDE_TEAM_ID is required (no Team ID is stored in this repo)"
     if [ -L "$app" ]; then die "app bundle path is a symlink: $app"; fi
     [ -d "$app" ] || die "app bundle is missing: $app"
     for path in "$app/Contents" "$app/Contents/MacOS" \
@@ -53,6 +62,8 @@ verify_app() {
         [ -e "$path" ] || die "app bundle is incomplete: $path"
     done
     [ -f "$app/Contents/Info.plist" ] || die "Info.plist is not a regular file"
+    [ -f "$app/Contents/MacOS/MacSide" ] || die "app executable is not a regular file"
+    [ -x "$app/Contents/MacOS/MacSide" ] || die "app executable is not executable"
 
     codesign=/usr/bin/codesign
     if [ ! -x "$codesign" ]; then
@@ -60,58 +71,42 @@ verify_app() {
     fi
     [ -n "$codesign" ] && [ -x "$codesign" ] || die "codesign is unavailable; refusing to install"
     "$codesign" --verify --deep --strict --verbose=2 "$app" >/dev/null 2>&1 \
-        || die "code signature verification failed"
-    actual="$("$codesign" -dvvv "$app" 2>&1 \
-        | /usr/bin/awk -F= '/^TeamIdentifier=/ { gsub(/[[:space:]]+$/, "", $2); print $2; exit }')"
-    [ "$actual" = "$team" ] || die "TeamIdentifier '$actual' does not match expected '$team'"
-
-    # spctl is the local Gatekeeper/notarization assessment. Require it when the
-    # tool exists (it does on every supported macOS version).
-    if [ -x /usr/bin/spctl ]; then
-        /usr/bin/spctl -a -vv -t install "$app" >/dev/null 2>&1 \
-            || die "notarization assessment failed (spctl -a -vv -t install)"
-    fi
+        || die "code signature verification failed (the bundle must carry an intact signature; local builds are ad-hoc signed)"
 }
 
 MODE="${1:-}"
 case "$MODE" in
     verify-app)
-        verify_app "${2:-}" "${3:-${MACSIDE_TEAM_ID:-}}"
+        verify_app "${2:-}"
         ;;
 
     verify-release)
         ZIP="${2:-}"
         DEST="${3:-}"
+        # $5 (manifest-required) is accepted for caller compatibility but
+        # ignored: a manifest is always required. There is deliberately no
+        # fail-open mode in this helper.
         MANIFEST_URL="${4:-${MACSIDE_MANIFEST_URL:-}}"
-        MANIFEST_REQUIRED="${5:-0}"
         [ -n "$ZIP" ] || die "no ZIP supplied"
         [ -n "$DEST" ] || die "no destination supplied"
         if [ -L "$ZIP" ]; then die "ZIP path is a symlink: $ZIP"; fi
         [ -f "$ZIP" ] || die "ZIP is missing: $ZIP"
-        [ -n "${MACSIDE_TEAM_ID:-}" ] || die "MACSIDE_TEAM_ID is required (no Team ID is stored in this repo)"
+        [ -n "$MANIFEST_URL" ] || die "a SHA256SUMS manifest URL is required; refusing to install an unverifiable archive"
 
         /bin/mkdir -p "$DEST" || die "could not create staging directory"
         /bin/chmod 700 "$DEST" || die "could not protect staging directory"
 
         PY="$(find_python)" || die "Python 3.8+ is required to validate the release archive"
 
-        MANIFEST_FILE=""
-        if [ -n "$MANIFEST_URL" ]; then
-            case "$MANIFEST_URL" in
-                https://*) ;;
-                *) die "manifest URL must use HTTPS: $MANIFEST_URL" ;;
-            esac
-            MANIFEST_FILE="$DEST/.macside-manifest"
-            if ! /usr/bin/curl -fsSL --connect-timeout 5 --max-time 30 \
-                "$MANIFEST_URL" -o "$MANIFEST_FILE" >/dev/null 2>&1; then
-                if [ "$MANIFEST_REQUIRED" = "1" ]; then
-                    die "could not fetch the required SHA-256 manifest over HTTPS"
-                fi
-                # Older releases may not publish a manifest. The mandatory
-                # signature/Team ID/notarization checks below still apply.
-                MANIFEST_FILE=""
-                print -ru2 -- "$PROG: no SHA-256 manifest available; requiring signature verification only"
-            fi
+        case "$MANIFEST_URL" in
+            https://*) ;;
+            *) die "manifest URL must use HTTPS: $MANIFEST_URL" ;;
+        esac
+        MANIFEST_FILE="$DEST/.macside-manifest"
+        if ! /usr/bin/curl -fsSL --proto-redir '=https' --max-filesize 10485760 \
+            --connect-timeout 5 --max-time 30 \
+            "$MANIFEST_URL" -o "$MANIFEST_FILE" >/dev/null 2>&1; then
+            die "could not fetch the required SHA-256 manifest over HTTPS"
         fi
 
         if ! "$PY" - "$ZIP" "$DEST" "$MANIFEST_FILE" <<'PY'
@@ -142,12 +137,63 @@ def clean_name(name):
     return "/".join(parts)
 
 
+def digest(path):
+    hasher = hashlib.sha256()
+    with open(path, "rb") as handle:
+        for chunk in iter(lambda: handle.read(1024 * 1024), b""):
+            hasher.update(chunk)
+    return hasher.hexdigest()
+
+
 if not os.path.isfile(zip_path) or os.path.islink(zip_path):
     fail("ZIP is not a regular file")
 if not os.path.isdir(dest) or os.path.islink(dest):
     fail("staging directory is not a real directory")
 
 dest_real = os.path.realpath(dest)
+
+# Parse the manifest and verify the ZIP itself BEFORE extracting anything.
+# A tampered or mismatched download is refused while it is still just a file.
+expected = {}
+if manifest_path:
+    try:
+        with open(manifest_path, encoding="utf-8", errors="replace") as handle:
+            text = handle.read()
+    except Exception as error:
+        fail("cannot read manifest: %s" % error)
+    stripped = text.strip()
+    if stripped.startswith("{"):
+        try:
+            data = json.loads(stripped)
+        except Exception as error:
+            fail("invalid JSON manifest: %s" % error)
+        items = data.get("files", data) if isinstance(data, dict) else {}
+        if not isinstance(items, dict):
+            fail("JSON manifest has no file map")
+        for name, value in items.items():
+            if isinstance(value, dict):
+                value = value.get("sha256", "")
+            expected[clean_name(str(name))] = str(value).lower()
+    else:
+        for line in text.splitlines():
+            if not line.strip():
+                continue
+            match = re.match(r"^\s*([0-9a-fA-F]{64})\s+\*?(.+?)\s*$", line)
+            if not match:
+                fail("malformed line in SHA256SUMS manifest: %r" % line)
+            expected[clean_name(match.group(2))] = match.group(1).lower()
+    if not expected:
+        fail("manifest contains no SHA-256 hashes")
+
+    zip_name = os.path.basename(zip_path)
+    if zip_name not in expected:
+        fail("manifest has no entry for %s; refusing unverified archive" % zip_name)
+    wanted = expected[zip_name]
+    if not re.fullmatch(r"[0-9a-f]{64}", wanted):
+        fail("bad SHA-256 value for %s" % zip_name)
+    if digest(zip_path) != wanted:
+        fail("SHA-256 mismatch for %s (download does not match the release manifest)" % zip_name)
+
 files = {}
 directories = set()
 try:
@@ -155,13 +201,21 @@ try:
 except Exception as error:
     fail("cannot open ZIP: %s" % error)
 
+# Refuse expansion bombs before writing anything.
+total_size = sum(info.file_size for info in archive.infolist() if not info.is_dir())
+if total_size > 512 * 1024 * 1024:
+    fail("archive expands beyond 512 MB; refusing to extract")
+
 for info in archive.infolist():
     raw = info.filename
     if not raw or "\x00" in raw:
         fail("invalid entry name in ZIP")
     name = clean_name(raw)
-    # ditto's AppleDouble metadata is not part of the runtime.
-    if name.startswith("__MACOSX/") or os.path.basename(name).startswith("._"):
+    # ditto's AppleDouble metadata is not part of the runtime. Directory
+    # entries clean to a bare "__MACOSX" (trailing slash stripped), so match
+    # that too — make-release.sh zips always carry these entries.
+    if name == "__MACOSX" or name.startswith("__MACOSX/") \
+            or os.path.basename(name).startswith("._"):
         continue
     if name != "MacSide" and not name.startswith("MacSide/"):
         fail("unexpected path in ZIP: %r" % raw)
@@ -215,51 +269,26 @@ for name in sorted(files):
 
 archive.close()
 
-# A manifest is optional for older releases, but when present every usable
-# entry must match. The ZIP itself and extracted runtime files are checked.
-if manifest_path:
-    try:
-        with open(manifest_path, encoding="utf-8", errors="replace") as handle:
-            text = handle.read()
-    except Exception as error:
-        fail("cannot read manifest: %s" % error)
-    expected = {}
-    stripped = text.strip()
-    if stripped.startswith("{"):
-        try:
-            data = json.loads(stripped)
-        except Exception as error:
-            fail("invalid JSON manifest: %s" % error)
-        items = data.get("files", data) if isinstance(data, dict) else {}
-        if not isinstance(items, dict):
-            fail("JSON manifest has no file map")
-        for name, value in items.items():
-            if isinstance(value, dict):
-                value = value.get("sha256", "")
-            expected[clean_name(str(name))] = str(value).lower()
-    else:
-        for line in text.splitlines():
-            match = re.match(r"^\s*([0-9a-fA-F]{64})\s+\*?(.+?)\s*$", line)
-            if match:
-                expected[clean_name(match.group(2))] = match.group(1).lower()
-    if not expected:
-        fail("manifest contains no SHA-256 hashes")
-
-    def digest(path):
-        hasher = hashlib.sha256()
-        with open(path, "rb") as handle:
-            for chunk in iter(lambda: handle.read(1024 * 1024), b""):
-                hasher.update(chunk)
-        return hasher.hexdigest()
-
+# Every file the manifest lists under MacSide/ must match what was extracted,
+# and every extracted file must be listed — a file smuggled into the ZIP but
+# omitted from the manifest is refused, not installed unchecked. The ZIP
+# entry was already verified above; unrelated entries (the release DMG line
+# that CI appends) are skipped.
+if expected:
+    listed = {name for name in expected
+              if name.startswith("MacSide/") or name == "MacSide"}
+    unlisted = sorted(set(files) - listed)
+    if unlisted:
+        fail("ZIP contains files not listed in the SHA256SUMS manifest: %s"
+             % ", ".join(unlisted[:5]))
     checked = 0
     zip_name = os.path.basename(zip_path)
-    for name, wanted in expected.items():
+    for name, wanted in sorted(expected.items()):
+        if name == zip_name:
+            continue
         if not re.fullmatch(r"[0-9a-f]{64}", wanted):
             fail("bad SHA-256 value for %s" % name)
-        if name == zip_name:
-            target = zip_path
-        elif name.startswith("MacSide/") or name == "MacSide":
+        if name.startswith("MacSide/") or name == "MacSide":
             target = os.path.join(dest, *name.split("/"))
         else:
             continue
@@ -269,17 +298,17 @@ if manifest_path:
             fail("SHA-256 mismatch for %s" % name)
         checked += 1
     if checked == 0:
-        fail("manifest does not describe this release")
+        fail("manifest does not describe the extracted release files")
 
 PY
         then
         die "release archive failed validation"
     fi
 
-    verify_app "$DEST/MacSide/MacSide.app" "${MACSIDE_TEAM_ID:-}"
+    verify_app "$DEST/MacSide/MacSide.app"
     ;;
 
 *)
-    die "usage: verify-release.sh verify-release <zip> <dest> [manifest-url] | verify-app <app> [team-id]"
+    die "usage: verify-release.sh verify-release <zip> <dest> [manifest-url] [manifest-required] | verify-app <app>"
     ;;
 esac

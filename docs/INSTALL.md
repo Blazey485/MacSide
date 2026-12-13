@@ -45,10 +45,10 @@ When the DMG opens, drag **`MacSide.app`** to **Applications**, then open it fro
 ```bash
 curl -fsSL 'https://github.com/Blazey485/MacSide/releases/latest/download/MacSide.zip' -o MacSide.zip
 curl -fsSL 'https://github.com/Blazey485/MacSide/releases/latest/download/SHA256SUMS' -o SHA256SUMS
-shasum -a 256 -c SHA256SUMS
+grep '  MacSide.zip$' SHA256SUMS | shasum -a 256 -c -
 ```
 
-`shasum` should report **OK** for `MacSide.zip` (and the ZIP if present).
+`shasum` should report **OK** for `MacSide.zip`. (Filter to the ZIP line: the full manifest also lists every file inside the ZIP, which only exists after extraction. Use `'  MacSide.dmg$'` instead when verifying the DMG.)
 
 ### Scriptable ZIP option
 
@@ -140,7 +140,7 @@ For a home-screen shortcut: iPhone Safari → **Share → Add to Home Screen**; 
 - Scripts are validated on save (matching shebang, Python syntax) and pinned by SHA-256. A file edited outside MacSide must be approved before it becomes a button.
 - Backups are signed with a private HMAC key; importing an unsigned or edited backup is refused.
 - HTTPS is optional with `--tls-cert` / `--tls-key` or a TLS reverse proxy. Use it if the LAN is not fully trusted.
-- Releases are unsigned community builds; verify with `SHA256SUMS`. In-app auto-updates verify signature/notarization only when `MACSIDE_TEAM_ID` is configured.
+- Releases are unsigned community builds; verify downloads with `SHA256SUMS`. In-app updates require the release manifest and refuse any download whose checksum does not match — no signing identity is involved.
 
 ---
 

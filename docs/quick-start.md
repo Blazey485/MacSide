@@ -93,8 +93,8 @@ If macOS still blocks the app after a browser download, do one of these:
 
 - Right-click **MacSide.app** → **Open** → **Open**.
 
-Automatic in-app updates still verify signed and notarized releases when
-`MACSIDE_TEAM_ID` is set.
+Automatic in-app updates are verified by checksum: the download must match
+the release's `SHA256SUMS` manifest or the update is refused.
 
 ---
 
@@ -152,7 +152,7 @@ Changes apply to the running server right away.
 
 #### Updates tab
 
-Check GitHub for a newer release and install it, or turn on automatic checks when the app opens. You can enable **Allow unverified updates** for unsigned/community builds if you accept the risks (runtime files update in place; app bundle swapping may be limited in unverified mode depending on version).
+Check GitHub for a newer release and install it, or turn on **Update automatically when MacSide opens** to have MacSide check and install new versions on its own at launch. Either way the download is verified against the release's `SHA256SUMS` checksums first; a mismatch refuses the update.
 
 Token and device approvals are preserved across updates.
 

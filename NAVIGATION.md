@@ -165,7 +165,7 @@ Thirty-odd small scripts in two flavours: **runtime helpers** the server and app
 |---|---|
 | [`scripts/update.sh`](scripts/update.sh) | Manual updater for git checkouts and release-ZIP installs. Skips local edits, offline machines, and broken downloads — never blocks startup. |
 | [`scripts/app-update.sh`](scripts/app-update.sh) | Native-app updater: checks GitHub for a newer release and can install it by replacing only the bundled runtime files, preserving your state. |
-| [`scripts/app-swap.sh`](scripts/app-swap.sh) | Replaces a running `MacSide.app` with a staged update on next launch. Re-verifies signature, Team ID, and notarization first, so a tampered staging path can never be swapped in. |
+| [`scripts/app-swap.sh`](scripts/app-swap.sh) | Replaces a running `MacSide.app` with a staged update on next launch. Re-checks the staged bundle's structure and signature first (it was checksum-verified at download time), so a tampered staging path can never be swapped in. |
 | [`scripts/lib/app-stale.sh`](scripts/lib/app-stale.sh) | 📚 Shared library (sourced, not run directly): checks whether a built `MacSide.app` bundle is stale relative to the sources. |
 
 ### 🏗️ Build and release (repo-only — not shipped to users)
@@ -174,10 +174,10 @@ Thirty-odd small scripts in two flavours: **runtime helpers** the server and app
 |---|---|
 | [`scripts/build-app.sh`](scripts/build-app.sh) | 🏗️ Builds the universal `MacSide.app` from `macos/app/MacSideApp.m` and bundles `phone/`, `macos/`, `scripts/`, `docs/`, and the root guides into `Contents/Resources/MacSide`. Reads the version from `package.json`. |
 | [`scripts/make-icon.py`](scripts/make-icon.py) | 🖼️ Pads `macos/Logo.png` to a transparent square PNG so `build-app.sh` can generate the macOS icon set without stretching it. |
-| [`scripts/make-release.sh`](scripts/make-release.sh) | 📦 Builds `MacSide.zip` with only the files needed to run MacSide, plus `SHA256SUMS`. Refuses to package an unsigned app by default (publishing gate). |
+| [`scripts/make-release.sh`](scripts/make-release.sh) | 📦 Builds `MacSide.zip` with only the files needed to run MacSide, plus `SHA256SUMS` (every packaged file and the ZIP itself — updaters verify against it fail-closed). Releases are unsigned; the bundle is sanity-checked structurally before packaging. |
 | [`scripts/make-dmg.sh`](scripts/make-dmg.sh) | 💿 Builds the drag-to-Applications disk image containing `MacSide.app`. Packaging only — the app bundle is already self-contained. |
 | [`scripts/sign-and-notarize.sh`](scripts/sign-and-notarize.sh) | ✍️ Developer ID signs and notarizes `MacSide.app`, then rebuilds the release ZIP and checksum manifest. For the maintainer release flow. |
-| [`scripts/verify-release.sh`](scripts/verify-release.sh) | 🛡️ Fail-closed verification of downloaded release archives: rejects traversal, symlinks, and unexpected paths, requires the expected files, and checks signature, Team ID, and notarization where applicable. |
+| [`scripts/verify-release.sh`](scripts/verify-release.sh) | 🛡️ Fail-closed verification of downloaded release archives: requires the `SHA256SUMS` manifest, checks the ZIP hash before extraction and every listed file after, rejects traversal, symlinks, and unexpected paths, requires the expected files, and sanity-checks the app bundle structure/signature. |
 
 ---
 
@@ -196,7 +196,7 @@ Thirty-odd small scripts in two flavours: **runtime helpers** the server and app
 | [`docs/permissions.md`](docs/permissions.md) | App users | 🛡️ macOS permissions MacSide needs, and how to fix denied ones. |
 | [`docs/debugging.md`](docs/debugging.md) | Everyone | 🧰 Common problems and fixes, from pairing hiccups to permission denials. |
 | [`docs/security.md`](docs/security.md) | Everyone | 🔐 Auth, encryption, trust boundaries, and where runtime state lives. The deep-dive version for developers. |
-| [`docs/updates-and-releases.md`](docs/updates-and-releases.md) | App users | 🔄 Releases, downloads, and in-app updates, including the unverified-release toggle. |
+| [`docs/updates-and-releases.md`](docs/updates-and-releases.md) | App users | 🔄 Releases, downloads, and in-app updates (checksum-verified, with optional automatic install at launch). |
 | [`docs/commands.md`](docs/commands.md) | Developers | ⌨️ Script and CLI reference: running the server by hand, launch scripts, builds, and tests. |
 | [`docs/http-api.md`](docs/http-api.md) | Developers | 🌐 HTTP endpoints and auth rules, for anyone automating against the server. |
 | [`docs/project-files.md`](docs/project-files.md) | Developers | 📁 Repo and app-bundle layout. For the file-by-file map, see this page. |

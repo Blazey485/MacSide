@@ -6,7 +6,6 @@
 set -u
 
 RELEASE_URL="${MACSIDE_RELEASE_URL:-https://github.com/Blazey485/MacSide/releases/latest/download/MacSide.zip}"
-TEAM_ID="${MACSIDE_TEAM_ID:-}"
 MANIFEST_URL="${MACSIDE_MANIFEST_URL:-}"
 
 case "$RELEASE_URL" in
@@ -19,7 +18,7 @@ cd "$APP_DIR" || exit 0
 
 # --apply SOURCE DEST [ETAG] is run from a freshly unpacked release, so this
 # script can replace itself without being edited while it is executing. The
-# caller only sets MACSIDE_UPDATE_VERIFIED after signature/manifest checks.
+# caller only sets MACSIDE_UPDATE_VERIFIED after checksum/manifest checks.
 if [ "${1:-}" = "--apply" ]; then
     SRC="${2:-}"
     DST="${3:-}"
@@ -29,11 +28,10 @@ if [ "${1:-}" = "--apply" ]; then
         echo "MacSide update refused: no verified download marker." >&2
         exit 1
     }
-    [ -n "$TEAM_ID" ] || { echo "MACSIDE_TEAM_ID is required." >&2; exit 1; }
 
     HELPER="${0:h}/verify-release.sh"
     [ -f "$HELPER" ] || { echo "Update verification helper is missing." >&2; exit 1; }
-    /bin/zsh "$HELPER" verify-app "$SRC/MacSide.app" "$TEAM_ID" || exit 1
+    /bin/zsh "$HELPER" verify-app "$SRC/MacSide.app" || exit 1
     if [ -d "$SRC/MacSide.app" ]; then
         for p in "$DST/core" "$DST/phone" "$DST/macos" "$DST/scripts" "$DST/MacSide.app"; do
             if [ -L "$p" ]; then echo "Refusing to write through symlink: $p" >&2; exit 1; fi
@@ -72,14 +70,14 @@ if [ "${1:-}" = "--apply" ]; then
         /bin/cp "$SRC/$name" "$DST/$name" || exit 1
     done
 
-    # Stage the signed app first and swap only after it verifies in place. A
+    # Stage the app first and swap only after it verifies in place. A
     # failed swap restores the previous bundle instead of leaving a half-apply.
     if [ -d "$SRC/MacSide.app" ]; then
         STAGED="$DST/.MacSide-new.app"
         OLD="$DST/.MacSide-old.app"
         /bin/rm -rf "$STAGED" "$OLD" || exit 1
         /usr/bin/ditto "$SRC/MacSide.app" "$STAGED" >/dev/null 2>&1 || exit 1
-        /bin/zsh "$HELPER" verify-app "$STAGED" "$TEAM_ID" || {
+        /bin/zsh "$HELPER" verify-app "$STAGED" || {
             /bin/rm -rf "$STAGED" || true
             exit 1
         }
@@ -157,18 +155,15 @@ TMP="$(/usr/bin/mktemp -d /tmp/macside-update.XXXXXX)" || exit 1
 /bin/chmod 700 "$TMP" || exit 1
 trap '/bin/rm -rf "$TMP"' EXIT
 
-if [ -z "$TEAM_ID" ]; then
-    echo "MacSide update refused: set MACSIDE_TEAM_ID to the expected Developer Team ID." >&2
-    exit 1
-fi
 HELPER="${0:h}/verify-release.sh"
 if [ ! -f "$HELPER" ]; then
     echo "MacSide update refused: verification helper is missing." >&2
     exit 1
 fi
-MANIFEST_REQUIRED=0
-[ -z "$MANIFEST_URL" ] || MANIFEST_REQUIRED=1
+# Integrity verification is checksum-based and fail-closed: the SHA256SUMS
+# manifest next to the ZIP is always required.
 [ -n "$MANIFEST_URL" ] || MANIFEST_URL="${RELEASE_URL%/*}/SHA256SUMS"
+MANIFEST_REQUIRED=1
 
 # Fail fast when the check itself cannot run: offline must skip the download
 # entirely instead of falling through to a full fetch below (up to 60 s before
@@ -199,16 +194,15 @@ if ! /usr/bin/curl -fsSL --connect-timeout 5 --max-time 60 \
     exit 0
 fi
 
-# Verify before unpacking or executing the downloaded script: manifest hashes,
-# ZIP entry safety, code signature, Team ID and notarization assessment.
+# Verify before executing the downloaded script: the ZIP hash must match the
+# SHA256SUMS manifest, then ZIP entry safety and per-file manifest hashes.
 if ! /bin/zsh "$HELPER" verify-release "$TMP/MacSide.zip" "$TMP/unpacked" "$MANIFEST_URL" "$MANIFEST_REQUIRED"; then
-    echo "MacSide update refused: signature, Team ID, notarization, or SHA-256 manifest verification failed." >&2
+    echo "MacSide update refused: the download did not match the SHA256SUMS checksums, or failed safety checks." >&2
     exit 1
 fi
 
 SRC="$TMP/unpacked/MacSide"
 [ -d "$SRC" ] || exit 1
 MACSIDE_UPDATE_VERIFIED=1
-MACSIDE_TEAM_ID="$TEAM_ID"
-export MACSIDE_UPDATE_VERIFIED MACSIDE_TEAM_ID
+export MACSIDE_UPDATE_VERIFIED
 exec /bin/zsh "$SRC/scripts/update.sh" --apply "$SRC" "$APP_DIR" "$ETAG"

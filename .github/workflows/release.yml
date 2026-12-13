@@ -24,7 +24,6 @@ jobs:
 
       - name: Build release artifacts
         env:
-          MACSIDE_ALLOW_UNSIGNED: "1"
           MACSIDE_SKIP_APP_BUILD: "1"
         run: |
           /bin/zsh scripts/make-release.sh MacSide.zip
@@ -68,8 +67,10 @@ jobs:
           \`\`\`bash
           curl -fsSL "$DMG_URL" -o MacSide.dmg
           curl -fsSL "$MANIFEST_URL" -o SHA256SUMS
-          shasum -a 256 -c SHA256SUMS
+          grep '  MacSide.dmg$' SHA256SUMS | shasum -a 256 -c -
           \`\`\`
+
+          (Filter to the DMG line: the full manifest also lists every file inside the ZIP.)
 
           The ZIP release is also attached for scriptable installs.
           EOF
