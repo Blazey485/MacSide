@@ -291,6 +291,7 @@ void MacSideLoadThemeDefinitions(void);
 
 // --- Top bar ---
 @interface MacSideAppDelegate (TopBar)
+- (NSStackView *)topBarWithHeading:(NSStackView *)heading;
 - (void)controlTextDidChange:(NSNotification *)notification;
 @end
 
