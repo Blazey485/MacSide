@@ -90,7 +90,9 @@ unsigned and updaters verify the `SHA256SUMS` checksums instead.
   creates `MacSide.app/Contents/Info.plist` before editing keys. A release that
   failed with `Info.plist couldn't be opened because there is no such file`
   was fixed by this; re-push the tag or re-run the workflow. (ObjC
-  `performSelector` `-Warc-performSelector-leaks` warnings are non-fatal.)
+  `performSelector` `-Warc-performSelector-leaks` warnings — currently in
+  `macos/app/tabs/permissions.m`, in `requestLocationPermission` — are
+  non-fatal.)
 - This community release is **unsigned**; no Apple Developer account is
   required. Signed/notarized distribution uses `sign-and-notarize.sh`
   instead (below).

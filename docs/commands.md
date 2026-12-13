@@ -75,8 +75,11 @@ zsh scripts/make-release.sh [out.zip]
 
 `build-app.sh` creates `MacSide.app/Contents/Info.plist` on a fresh clone (the
 `MacSide.app/` bundle is git-ignored); releases then set every key explicitly.
-On a fresh checkout `python3 -m compileall -q macos`, `zsh -n scripts/*.sh`, and
-the tests below are what CI runs.
+It compiles every `.m` file under `macos/app/` recursively (sorted; arm64 +
+x86_64, ARC, macOS 11.0 minimum) — the native app source is split into
+per-segment files sharing `appdelegate.h` (see [Project files](project-files.md)
+for the layout). On a fresh checkout `python3 -m compileall -q macos`,
+`zsh -n scripts/*.sh`, and the tests below are what CI runs.
 
 ---
 

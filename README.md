@@ -98,7 +98,7 @@ Guides are split for **App users** (MacSide.app/DMG) and **Developers/ZIP/termin
 | | Guide | What it covers |
 |---|---|---|
 | 📚 | **[Docs index](docs/README.md)** | All guides, split by audience. |
-| 🧭 | **[Navigation](NAVIGATION.md)** | Every folder and file in the repo, explained. |
+| 🧭 | **[Navigation](NAVIGATION.md)** | Every folder and file in the repo, explained — including the per-segment Mac app sources (`macos/app/`). |
 | ⚡ | **[TL;DR](docs/TLDR.md)** | The whole setup on one page. Start here if you're in a hurry. |
 | 📥 | **[Install guide](docs/INSTALL.md)** | Download badges, step-by-step install, and stop/fix notes. |
 | 🚀 | **[Quick start](docs/quick-start.md)** | Install, start the server, pair your phone (App users). |

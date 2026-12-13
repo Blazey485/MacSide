@@ -114,9 +114,30 @@ The server, the native app source, and the brand logo. The server and app run fr
 |---|---|
 | [`macos/server.py`](macos/server.py) | ⚙️ The heart of MacSide: a Python-stdlib-only HTTP(S) server. Holds the whitelist of predefined **ACTIONS**, encrypted admin auth (RSA-OAEP-SHA256, fail-closed), device pairing and permission levels (trusted / spectate / admin), file transfer, scenes, clips, backup, and themes endpoints. Serves the `phone/` files and runs the `scripts/` helpers. |
 | [`macos/Logo.png`](macos/Logo.png) | 🖼️ The full brand mark. Shown in the README and used as the source for the macOS app icon (padded to a square by `scripts/make-icon.py` at build time). |
-| [`macos/app/`](macos/app/) | 🖥️ Source of the native menu-bar control-center app, split into per-segment files sharing `appdelegate.h`: window, QR pairing, device approval, theme picker, updates, and popover. Compiled by `scripts/build-app.sh` — build-time only, never served. |
+| [`macos/app/`](macos/app/) | 🖥️ Source of the native menu-bar control-center app, split into per-segment files sharing `appdelegate.h`: window, QR pairing, device approval, theme picker, updates, and popover (layout table below). Compiled by `scripts/build-app.sh` — build-time only, never served. |
 
 > 💡 **Naming note:** `Logo.png` (capital L, the big brand/source image) and `logo-192.png` (the small served icon) look alike on purpose — one is the artwork, the other is the resized copy the phone gets.
+
+### 🧩 Native app source layout (`macos/app/`)
+
+One `MacSideAppDelegate`, split into per-segment category implementations sharing `appdelegate.h` — every delegate property lives in the header, so no segment file owns delegate state. `scripts/build-app.sh` compiles every `.m` under `macos/app/` (recursive, sorted; arm64 + x86_64, ARC, macOS 11.0 minimum) into the single `MacSide` binary.
+
+| File | Segment |
+|---|---|
+| [`appdelegate.h`](macos/app/appdelegate.h) | 🧭 Shared header: widget-class interfaces, the delegate `@interface` with all properties, per-segment category declarations, defaults-key/view-identifier constants, theme-accessor declarations |
+| [`app.m`](macos/app/app.m) | 🚀 Core: `main()`, lifecycle, `+initialize`, state/runtime paths, process helpers, notifications, `dealloc` |
+| [`controls.m`](macos/app/controls.m) | 🎛️ Widget classes, label/button/field/text-view factories, in-app notices/alerts, log append/redaction |
+| [`window.m`](macos/app/window.m) | 🪟 Window shell, tab container, bottom bar (Guide, Quit & reopen), responsive layout |
+| [`guide.m`](macos/app/guide.m) | 📖 Guide text and the show/dismiss guide overlay |
+| [`menubar.m`](macos/app/menubar.m) | 🔔 Menu-bar status item/menu and popover |
+| [`topNavbar/topbar.m`](macos/app/topNavbar/topbar.m) | 🔝 Port label/field, Start, Stop, Refresh devices, Send to phone, port disclaimer |
+| [`tabs/server.m`](macos/app/tabs/server.m) | 🖥️ Server tab: start/stop, token, setup URL and QR, ping phone |
+| [`tabs/devices.m`](macos/app/tabs/devices.m) | 📱 Devices tab and table, approve/remove, pairing auth flow |
+| [`tabs/updates.m`](macos/app/tabs/updates.m) | 🔄 Updates tab: check/install flow, status and log, pending-update swap on launch |
+| [`tabs/helpers.m`](macos/app/tabs/helpers.m) | 🧰 Helpers tab: install/uninstall addons |
+| [`tabs/permissions.m`](macos/app/tabs/permissions.m) | ✅ Permissions tab: checkmarks, permission requests, output log |
+| [`tabs/themes.m`](macos/app/tabs/themes.m) | 🎨 Themes tab, theme palettes (the single definition site), `applyMacTheme`, swatches/cards |
+| [`tabs/wifi.m`](macos/app/tabs/wifi.m) | 📶 Wi-Fi tab: safe networks, launch-at-login, auto-start status |
 
 ---
 
