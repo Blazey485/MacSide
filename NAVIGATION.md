@@ -48,7 +48,7 @@ Working on the code? This page is the map — <a href="#macos">macos/</a> runs o
   </tr>
   <tr><td align="center">⬇️<br /><small>QR + short-lived pairing code</small></td></tr>
   <tr>
-    <td align="center">🖥️<br /><b>MacSide.app</b> <small>(macos/app/MacSideApp.m)</small><br /><small>menu-bar control center, devices, themes, updates</small></td>
+    <td align="center">🖥️<br /><b>MacSide.app</b> <small>(macos/app/)</small><br /><small>menu-bar control center, devices, themes, updates</small></td>
   </tr>
   <tr><td align="center">⬇️</td></tr>
   <tr>
@@ -114,7 +114,7 @@ The server, the native app source, and the brand logo. The server and app run fr
 |---|---|
 | [`macos/server.py`](macos/server.py) | ⚙️ The heart of MacSide: a Python-stdlib-only HTTP(S) server. Holds the whitelist of predefined **ACTIONS**, encrypted admin auth (RSA-OAEP-SHA256, fail-closed), device pairing and permission levels (trusted / spectate / admin), file transfer, scenes, clips, backup, and themes endpoints. Serves the `phone/` files and runs the `scripts/` helpers. |
 | [`macos/Logo.png`](macos/Logo.png) | 🖼️ The full brand mark. Shown in the README and used as the source for the macOS app icon (padded to a square by `scripts/make-icon.py` at build time). |
-| [`macos/app/MacSideApp.m`](macos/app/MacSideApp.m) | 🖥️ Source of the native menu-bar control-center app: window, QR pairing, device approval, theme picker, updates, and popover. Compiled by `scripts/build-app.sh` — build-time only, never served. |
+| [`macos/app/`](macos/app/) | 🖥️ Source of the native menu-bar control-center app, split into per-segment files sharing `appdelegate.h`: window, QR pairing, device approval, theme picker, updates, and popover. Compiled by `scripts/build-app.sh` — build-time only, never served. |
 
 > 💡 **Naming note:** `Logo.png` (capital L, the big brand/source image) and `logo-192.png` (the small served icon) look alike on purpose — one is the artwork, the other is the resized copy the phone gets.
 
@@ -172,7 +172,7 @@ Thirty-odd small scripts in two flavours: **runtime helpers** the server and app
 
 | File | What it does |
 |---|---|
-| [`scripts/build-app.sh`](scripts/build-app.sh) | 🏗️ Builds the universal `MacSide.app` from `macos/app/MacSideApp.m` and bundles `phone/`, `macos/`, `scripts/`, `docs/`, and the root guides into `Contents/Resources/MacSide`. Reads the version from `package.json`. |
+| [`scripts/build-app.sh`](scripts/build-app.sh) | 🏗️ Builds the universal `MacSide.app` from the per-segment sources under `macos/app/` and bundles `phone/`, `macos/`, `scripts/`, `docs/`, and the root guides into `Contents/Resources/MacSide`. Reads the version from `package.json`. |
 | [`scripts/make-icon.py`](scripts/make-icon.py) | 🖼️ Pads `macos/Logo.png` to a transparent square PNG so `build-app.sh` can generate the macOS icon set without stretching it. |
 | [`scripts/make-release.sh`](scripts/make-release.sh) | 📦 Builds `MacSide.zip` with only the files needed to run MacSide, plus `SHA256SUMS` (every packaged file and the ZIP itself — updaters verify against it fail-closed). Releases are unsigned; the bundle is sanity-checked structurally before packaging. |
 | [`scripts/make-dmg.sh`](scripts/make-dmg.sh) | 💿 Builds the drag-to-Applications disk image containing `MacSide.app`. Packaging only — the app bundle is already self-contained. |
@@ -262,7 +262,7 @@ These exist on disk while you run or build MacSide, but are deliberately **never
 
 - **LF line endings and final newlines** everywhere (see `.editorconfig`).
 - **Docs are split by audience:** if you installed the app, follow `docs/quick-start.md`; if you run from source or build releases, add `docs/commands.md` and `docs/project-files.md`.
-- **Big files, deliberately:** `macos/server.py`, `phone/panel.js`, and `macos/app/MacSideApp.m` are large single files. They are kept whole so the runtime needs no build step for the server/panel — the test suites in `tests/` are the safety net while editing them.
+- **Big files, deliberately:** `macos/server.py` and `phone/panel.js` are large single files kept whole so the runtime needs no build step for the server/panel — the test suites in `tests/` are the safety net while editing them. The native app source is split per segment under `macos/app/`.
 
 ---
 
