@@ -23,7 +23,7 @@ MacSide/
 ├── macos/                                # Mac-side runtime
 │   ├── server.py                         # server + ACTIONS + auth
 │   ├── Logo.png                          # brand mark; app icon source
-│   └── app/                              # MacSideApp.m source (build-time only)
+│   └── app/                              # native app sources (build-time only)
 ├── scripts/                              # runtime helpers + launch/update/build scripts
 ├── start.command                         # optional double-click starter
 ├── update.command                        # manual updater
@@ -43,7 +43,7 @@ MacSide/
 styles, behavior, service worker, PWA manifest, and panel icon.
 
 `macos/` holds the Mac-side runtime: the Python server (`server.py`), the
-native app source (`app/MacSideApp.m`, build-time only), and the brand logo
+native app sources (`app/`, build-time only), and the brand logo
 the app icon is generated from.
 
 `scripts/` holds the helper scripts, plus the launch, update, and build scripts.

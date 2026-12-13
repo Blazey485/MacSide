@@ -7,7 +7,6 @@ set -eu
 
 APP_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 APP="$APP_DIR/MacSide.app"
-SRC="$APP_DIR/macos/app/MacSideApp.m"
 LOGO="$APP_DIR/macos/Logo.png"
 OUT="$APP/Contents/MacOS/MacSide"
 RESOURCES="$APP/Contents/Resources/MacSide"
@@ -17,8 +16,15 @@ PLIST="$APP/Contents/Info.plist"
 # the last hardcoded value if package.json is missing or unparsable.
 VERSION="$(/usr/bin/python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["version"])' "$APP_DIR/package.json" 2>/dev/null || echo 3.1.0)"
 
-[ -f "$SRC" ] || { echo "Missing $SRC" >&2; exit 1; }
+[ -f "$APP_DIR/macos/app/app.m" ] || { echo "Missing $APP_DIR/macos/app/app.m" >&2; exit 1; }
 [ -f "$LOGO" ] || { echo "Missing $LOGO" >&2; exit 1; }
+# The native source lives in per-segment .m files under macos/app/
+# (tabs/, topNavbar/, and flat files sharing appdelegate.h).
+SOURCES=()
+for srcfile in ${(f)"$(/usr/bin/find "$APP_DIR/macos/app" -type f -name '*.m' | /usr/bin/sort)"}; do
+    [ -n "$srcfile" ] && SOURCES+=("$srcfile")
+done
+[ ${#SOURCES[@]} -gt 0 ] || { echo "No native sources found under $APP_DIR/macos/app" >&2; exit 1; }
 /bin/mkdir -p "${OUT:h}" "$RESOURCES"
 
 # A fresh clone has no built bundle, so create the metadata file before the
@@ -39,7 +45,7 @@ trap '/bin/rm -rf "$TMP"' EXIT
 /usr/bin/clang -O2 -fobjc-arc -framework Foundation -framework AppKit -framework QuartzCore -framework ApplicationServices \
     -framework ServiceManagement -framework UserNotifications \
     -arch arm64 -arch x86_64 -mmacosx-version-min=11.0 \
-    "$SRC" -o "$TMP/MacSide"
+    "${SOURCES[@]}" -o "$TMP/MacSide"
 /bin/cp "$TMP/MacSide" "$OUT"
 /bin/chmod 755 "$OUT"
 
