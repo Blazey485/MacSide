@@ -4,21 +4,22 @@
 # Fail-closed verification for downloaded MacSide release archives.
 #
 # Usage:
-#   zsh scripts/verify-release.sh verify-release <zip> <dest> [manifest-url] [manifest-required]
+#   zsh scripts/verify-release.sh verify-release <zip> <dest> [manifest-url]
 #   zsh scripts/verify-release.sh verify-app <app>
 #
 # MacSide releases are unsigned community builds distributed only from
 # GitHub Releases, so there is no Developer ID / Team ID to verify against.
-# Integrity comes from the release's SHA256SUMS manifest instead: when a
-# manifest is supplied (callers pass manifest-required=1), the ZIP must have
-# an entry in it and its hash must match BEFORE anything is extracted, and
-# every extracted file the manifest lists must match too. Bundle checks are
-# structural (real bundle, no symlink tricks) plus a codesign verification of
-# whatever signature the bundle carries (local builds are ad-hoc signed).
-# MACSIDE_MANIFEST_URL overrides the manifest location. All network fetches
-# use HTTPS with curl -fsSL (certificates are always verified). This helper
-# never extracts symlinks or paths outside the expected MacSide/ tree, and
-# never executes anything from the archive.
+# Integrity comes from the release's SHA256SUMS manifest instead, and it is
+# ALWAYS required: the ZIP must have an entry in the manifest and its hash
+# must match BEFORE anything is extracted, every file the manifest lists
+# must match the extracted copy, and any extracted file the manifest does
+# not list is refused. Bundle checks are structural (real bundle, no symlink
+# tricks) plus a codesign verification of whatever signature the bundle
+# carries (local builds are ad-hoc signed). MACSIDE_MANIFEST_URL overrides
+# the manifest location. All network fetches use HTTPS with curl -fsSL
+# (certificates are always verified, redirects stay on HTTPS, downloads are
+# size-capped). This helper never extracts symlinks or paths outside the
+# expected MacSide/ tree, and never executes anything from the archive.
 set -eu
 
 PROG="${0:t}"
@@ -82,39 +83,30 @@ case "$MODE" in
     verify-release)
         ZIP="${2:-}"
         DEST="${3:-}"
+        # $5 (manifest-required) is accepted for caller compatibility but
+        # ignored: a manifest is always required. There is deliberately no
+        # fail-open mode in this helper.
         MANIFEST_URL="${4:-${MACSIDE_MANIFEST_URL:-}}"
-        MANIFEST_REQUIRED="${5:-0}"
         [ -n "$ZIP" ] || die "no ZIP supplied"
         [ -n "$DEST" ] || die "no destination supplied"
         if [ -L "$ZIP" ]; then die "ZIP path is a symlink: $ZIP"; fi
         [ -f "$ZIP" ] || die "ZIP is missing: $ZIP"
-        if [ "$MANIFEST_REQUIRED" = "1" ] && [ -z "$MANIFEST_URL" ]; then
-            die "a SHA256SUMS manifest is required but none was supplied; refusing to install"
-        fi
+        [ -n "$MANIFEST_URL" ] || die "a SHA256SUMS manifest URL is required; refusing to install an unverifiable archive"
 
         /bin/mkdir -p "$DEST" || die "could not create staging directory"
         /bin/chmod 700 "$DEST" || die "could not protect staging directory"
 
         PY="$(find_python)" || die "Python 3.8+ is required to validate the release archive"
 
-        MANIFEST_FILE=""
-        if [ -n "$MANIFEST_URL" ]; then
-            case "$MANIFEST_URL" in
-                https://*) ;;
-                *) die "manifest URL must use HTTPS: $MANIFEST_URL" ;;
-            esac
-            MANIFEST_FILE="$DEST/.macside-manifest"
-            if ! /usr/bin/curl -fsSL --connect-timeout 5 --max-time 30 \
-                "$MANIFEST_URL" -o "$MANIFEST_FILE" >/dev/null 2>&1; then
-                if [ "$MANIFEST_REQUIRED" = "1" ]; then
-                    die "could not fetch the required SHA-256 manifest over HTTPS"
-                fi
-                # Older releases may not publish a manifest. Structural and
-                # signature checks below still apply; new callers always
-                # pass manifest-required=1 and never reach this fallback.
-                MANIFEST_FILE=""
-                print -ru2 -- "$PROG: no SHA-256 manifest available; structural verification only"
-            fi
+        case "$MANIFEST_URL" in
+            https://*) ;;
+            *) die "manifest URL must use HTTPS: $MANIFEST_URL" ;;
+        esac
+        MANIFEST_FILE="$DEST/.macside-manifest"
+        if ! /usr/bin/curl -fsSL --proto-redir '=https' --max-filesize 10485760 \
+            --connect-timeout 5 --max-time 30 \
+            "$MANIFEST_URL" -o "$MANIFEST_FILE" >/dev/null 2>&1; then
+            die "could not fetch the required SHA-256 manifest over HTTPS"
         fi
 
         if ! "$PY" - "$ZIP" "$DEST" "$MANIFEST_FILE" <<'PY'
@@ -184,9 +176,12 @@ if manifest_path:
             expected[clean_name(str(name))] = str(value).lower()
     else:
         for line in text.splitlines():
+            if not line.strip():
+                continue
             match = re.match(r"^\s*([0-9a-fA-F]{64})\s+\*?(.+?)\s*$", line)
-            if match:
-                expected[clean_name(match.group(2))] = match.group(1).lower()
+            if not match:
+                fail("malformed line in SHA256SUMS manifest: %r" % line)
+            expected[clean_name(match.group(2))] = match.group(1).lower()
     if not expected:
         fail("manifest contains no SHA-256 hashes")
 
@@ -205,6 +200,11 @@ try:
     archive = zipfile.ZipFile(zip_path)
 except Exception as error:
     fail("cannot open ZIP: %s" % error)
+
+# Refuse expansion bombs before writing anything.
+total_size = sum(info.file_size for info in archive.infolist() if not info.is_dir())
+if total_size > 512 * 1024 * 1024:
+    fail("archive expands beyond 512 MB; refusing to extract")
 
 for info in archive.infolist():
     raw = info.filename
@@ -269,10 +269,18 @@ for name in sorted(files):
 
 archive.close()
 
-# Every file the manifest lists under MacSide/ must match what was extracted.
-# The ZIP entry was already verified above; unrelated entries (the release
-# DMG line that CI appends) are skipped.
+# Every file the manifest lists under MacSide/ must match what was extracted,
+# and every extracted file must be listed — a file smuggled into the ZIP but
+# omitted from the manifest is refused, not installed unchecked. The ZIP
+# entry was already verified above; unrelated entries (the release DMG line
+# that CI appends) are skipped.
 if expected:
+    listed = {name for name in expected
+              if name.startswith("MacSide/") or name == "MacSide"}
+    unlisted = sorted(set(files) - listed)
+    if unlisted:
+        fail("ZIP contains files not listed in the SHA256SUMS manifest: %s"
+             % ", ".join(unlisted[:5]))
     checked = 0
     zip_name = os.path.basename(zip_path)
     for name, wanted in sorted(expected.items()):

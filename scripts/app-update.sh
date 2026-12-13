@@ -86,7 +86,8 @@ trap '/bin/rm -rf "$TMP"' EXIT
 # limiting, and API errors can be reported distinctly instead of collapsing
 # into one vague "could not reach GitHub" failure.
 LATEST_JSON="$TMP/latest.json"
-HTTP_CODE="$(/usr/bin/curl -sSL --connect-timeout 5 --max-time 20 \
+HTTP_CODE="$(/usr/bin/curl -sSL --proto-redir '=https' --max-filesize 5242880 \
+    --connect-timeout 5 --max-time 20 \
     -H 'Accept: application/vnd.github+json' -H 'User-Agent: MacSide-Updater' \
     -o "$LATEST_JSON" -w '%{http_code}' "$REPO_API" 2>/dev/null)"
 CURL_STATUS=$?
@@ -113,19 +114,29 @@ esac
 # releases/latest/download) means what gets installed is the release that
 # was checked, even if a newer tag appears in between.
 PARSED_JSON="$TMP/parsed.json"
-"$PY" - "$LATEST_JSON" "$CURRENT" "$PARSED_JSON" <<'PY'
+# When the default GitHub API is in use, asset URLs must belong to the exact
+# tagged release that was fetched; a custom MACSIDE_UPDATE_API is an explicit
+# operator choice and is trusted as-is.
+STRICT_ASSETS=0
+[ "$REPO_API" = "https://api.github.com/repos/Blazey485/MacSide/releases/latest" ] && STRICT_ASSETS=1
+"$PY" - "$LATEST_JSON" "$CURRENT" "$PARSED_JSON" "$STRICT_ASSETS" <<'PY'
 import json
 import re
 import sys
 
-src, current, out_path = sys.argv[1:4]
+src, current, out_path, strict = sys.argv[1:5]
 
 def fail(message):
     with open(out_path, "w", encoding="utf-8") as handle:
         json.dump({"ok": False, "message": message}, handle)
 
 def version_parts(text):
-    match = re.match(r"v?(\d+(?:\.\d+)*)", str(text or "").strip())
+    raw = str(text or "").strip()
+    # Suffix tags (v1.2.3-beta, 2024-release, ...) are not final releases:
+    # never install one as if it were the numeric prefix's release.
+    if "-" in raw:
+        return None, ""
+    match = re.fullmatch(r"v?(\d+(?:\.\d+)*)", raw)
     if not match:
         return None, ""
     numeric = match.group(1)
@@ -154,12 +165,16 @@ available = (latest_parts + [0] * (width - len(latest_parts)) >
              current_parts + [0] * (width - len(current_parts)))
 
 def asset_url(name):
+    tag = str(data.get("tag_name") or "")
     for asset in data.get("assets") or []:
         if not isinstance(asset, dict) or asset.get("name") != name:
             continue
         url = asset.get("browser_download_url") or ""
-        if isinstance(url, str) and url.startswith("https://"):
-            return url
+        if not (isinstance(url, str) and url.startswith("https://")):
+            continue
+        if strict == "1" and ("/releases/download/%s/" % tag) not in url:
+            continue
+        return url
     return ""
 
 page_url = data.get("html_url") or ""
@@ -216,6 +231,7 @@ else:
 PY
 }
 LATEST="$(json_field latest)"
+NOTES_TEXT="$(json_field notes)"
 HAS_UPDATE="$(json_field available)"
 RELEASE_PAGE_URL="$(json_field url)"
 [ -z "$MANIFEST_URL" ] && MANIFEST_URL="$(json_field manifest_url)"
@@ -268,7 +284,8 @@ fi
     exit 1
 }
 
-if ! /usr/bin/curl -fsSL --connect-timeout 5 --max-time 120 \
+if ! /usr/bin/curl -fsSL --proto-redir '=https' --max-filesize 104857600 \
+    --connect-timeout 5 --max-time 120 \
     "$RELEASE_URL?t=$(/bin/date +%s)" -o "$TMP/MacSide.zip" >/dev/null 2>&1; then
     json_error "Could not download the update. Check your internet connection and try again."
     exit 1
@@ -291,7 +308,6 @@ SRC="$TMP/unpacked/MacSide"
 
 BACKUP=""
 STAGED=""
-MARKER_WRITTEN=0
 restore_runtime() {
     [ -n "$BACKUP" ] && [ -d "$BACKUP" ] || return 0
     /usr/bin/find "$RUNTIME_DIR" -mindepth 1 -maxdepth 1 ! -name MacSide.app \
@@ -309,12 +325,12 @@ restore_runtime() {
 }
 fail_install() {
     restore_runtime
-    # A rolled-back runtime must not leave a pending app-swap marker behind:
-    # on the next launch the staged shell would otherwise be swapped in over
-    # the restored (old) runtime.
-    if [ "$MARKER_WRITTEN" = "1" ]; then
-        /bin/rm -f "$STATE_DIR/update/app-update.json" 2>/dev/null || true
-    fi
+    # A failed install supersedes any pending staged update: remove the
+    # marker and staged bundle unconditionally, so a later launch can never
+    # swap a stale shell in over the restored runtime (or replay a pending
+    # update the user was already told failed).
+    /bin/rm -f "$STATE_DIR/update/app-update.json" 2>/dev/null || true
+    /bin/rm -rf "$STATE_DIR/update/MacSide-new.app" 2>/dev/null || true
     if [ -n "$STAGED" ]; then
         /bin/rm -rf "$STAGED" 2>/dev/null || true
     fi
@@ -382,27 +398,70 @@ PY
     if [ "$VERSION_MATCH" != "1" ]; then
         fail_install "Staged app version $STAGED_VERSION does not match the checked release $LATEST; refusing to stage it."
     fi
-    if ! "$PY" - "$STAGED" "$LATEST" > "$STATE_DIR/update/app-update.json" <<'PY'
-import json
+    # Pin the staged bundle by content digest: app-swap.sh recomputes it at
+    # swap time and refuses any bundle whose files changed since staging
+    # (this is what stops a staged-bundle substitution between install and
+    # the next launch). The marker is written atomically (tmp + rename) so a
+    # crash mid-write can never leave a truncated marker behind.
+    BUNDLE_DIGEST="$("$PY" - "$STAGED" <<'PY'
+import hashlib
+import os
 import sys
-print(json.dumps({
-    "bundle": sys.argv[1],
-    "version": sys.argv[2],
-    "needs_restart": True,
-    "verified": True,
-    "checksum_verified": True,
-}))
+
+root = sys.argv[1]
+entries = []
+for dirpath, dirnames, filenames in os.walk(root):
+    dirnames.sort()
+    for name in dirnames:
+        full = os.path.join(dirpath, name)
+        if os.path.islink(full):
+            entries.append(full)
+    for name in sorted(filenames):
+        entries.append(os.path.join(dirpath, name))
+entries.sort(key=lambda p: os.path.relpath(p, root))
+hasher = hashlib.sha256()
+for full in entries:
+    rel = os.path.relpath(full, root)
+    if os.path.islink(full):
+        hasher.update(("%s\0L:%s\n" % (rel, os.readlink(full))).encode())
+    else:
+        file_hash = hashlib.sha256()
+        with open(full, "rb") as handle:
+            for chunk in iter(lambda: handle.read(1024 * 1024), b""):
+                file_hash.update(chunk)
+        hasher.update(("%s\0%s\n" % (rel, file_hash.hexdigest())).encode())
+print(hasher.hexdigest())
+PY
+)" || fail_install "Could not hash the staged app bundle."
+    if ! "$PY" - "$STAGED" "$LATEST" "$BUNDLE_DIGEST" "$STATE_DIR/update" <<'PY'
+import json
+import os
+import sys
+
+bundle, version, digest, update_dir = sys.argv[1:5]
+tmp_path = os.path.join(update_dir, "app-update.json.tmp")
+final_path = os.path.join(update_dir, "app-update.json")
+with open(tmp_path, "w", encoding="utf-8") as handle:
+    json.dump({
+        "bundle": bundle,
+        "version": version,
+        "needs_restart": True,
+        "verified": True,
+        "checksum_verified": True,
+        "bundle_sha256": digest,
+    }, handle)
+    handle.write("\n")
+os.replace(tmp_path, final_path)
 PY
     then
         fail_install "Could not record the staged app update."
     fi
-    MARKER_WRITTEN=1
 fi
 
-if ! "$PY" - "$LATEST" > "$STATE_DIR/update/installed.json" <<'PY'
+if ! "$PY" - "$LATEST" "$NOTES_TEXT" > "$STATE_DIR/update/installed.json" <<'PY'
 import json
 import sys
-print(json.dumps({"ok": True, "available": True, "version": sys.argv[1], "needs_restart": True, "checksum_verified": True}))
+print(json.dumps({"ok": True, "available": True, "version": sys.argv[1], "needs_restart": True, "checksum_verified": True, "notes": sys.argv[2]}))
 PY
 then
     fail_install "Could not record the installed version."

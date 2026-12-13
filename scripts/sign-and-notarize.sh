@@ -24,7 +24,7 @@ set -eu
 APP_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 APP="$APP_DIR/MacSide.app"
 HELPER="$APP_DIR/scripts/verify-release.sh"
-TEAM_ID="${MACSIDE_TEAM_ID:-${APPLE_TEAM_ID:-}}"
+TEAM_ID="${APPLE_TEAM_ID:-}"
 
 die() {
     echo "sign-and-notarize: $*" >&2
