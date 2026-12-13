@@ -114,9 +114,9 @@ Too many failed attempts. Wait about a minute, then try again (pairing and auth 
 
 ## Update/install problems (in-app)
 
-- **“MACSIDE_TEAM_ID must be set…”**: in-app verified installs expect a configured Team ID. For unsigned community builds, enable **Allow unverified updates** in **Updates** tab if you accept the risk (runtime updates apply; app bundle swap may be skipped in unverified mode depending on version).
+- **“GitHub rate limit reached …”**: too many unauthenticated GitHub API checks from this network (shared IPs hit the limit sooner). Wait a few minutes, then check again.
+- **“Update refused: the download did not match the release SHA256SUMS checksums…”**: the download was corrupted/tampered or the release manifest is missing — nothing was installed. Re-check; if it persists, download `MacSide.zip` and `SHA256SUMS` manually from the release page and compare with `shasum -a 256`.
 - **Download failed**: check internet, GitHub access, and that you’re not behind a blocking proxy.
-- **“staged app bundle failed signature verification”** (older behavior): update to the latest MacSide (v2.9.7+ includes a fix for unverified flow).
 - If an update says it needs restart, quit and reopen MacSide after the staged update finishes.
 
 ---
