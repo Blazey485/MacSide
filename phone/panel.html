@@ -1227,6 +1227,92 @@
 		</div>
 
 		<div
+			id="volumeModal"
+			class="modal"
+			hidden
+		>
+			<div
+				class="sheet"
+				role="dialog"
+				aria-modal="true"
+				aria-labelledby="volumeTitle"
+			>
+				<h2 id="volumeTitle">Volume</h2>
+				<p class="apps-msg">
+					Pick a preset, or drag the slider. Applies live.
+				</p>
+				<div class="volume-presets">
+					<button
+						type="button"
+						class="btn ghost volume-preset"
+						data-volume="0"
+					>
+						0%
+					</button>
+					<button
+						type="button"
+						class="btn ghost volume-preset"
+						data-volume="25"
+					>
+						25%
+					</button>
+					<button
+						type="button"
+						class="btn ghost volume-preset"
+						data-volume="50"
+					>
+						50%
+					</button>
+					<button
+						type="button"
+						class="btn ghost volume-preset"
+						data-volume="75"
+					>
+						75%
+					</button>
+					<button
+						type="button"
+						class="btn ghost volume-preset"
+						data-volume="100"
+					>
+						100%
+					</button>
+				</div>
+				<input
+					id="volumeRange"
+					class="volume-range"
+					type="range"
+					min="0"
+					max="100"
+					step="1"
+					value="50"
+					aria-label="Volume percent"
+				/>
+				<output
+					id="volumeValue"
+					class="volume-value"
+					>50%</output
+				>
+				<button
+					id="volumeMute"
+					class="btn ghost volume-mute"
+					type="button"
+				>
+					Mute
+				</button>
+				<div class="sheet-actions">
+					<button
+						id="volumeClose"
+						class="btn primary"
+						type="button"
+					>
+						Done
+					</button>
+				</div>
+			</div>
+		</div>
+
+		<div
 			id="playerModal"
 			class="modal"
 			hidden

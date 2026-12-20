@@ -413,6 +413,13 @@
 		return name === "brightness_up" || name === "brightness_down";
 	}
 
+	// volume_set is replaced in the grid/search by one plain Volume
+	// tile opening the dedicated Volume sheet (like the brightness
+	// steps); the generic range-dialog path stays for other entries.
+	function isVolumeSet(name) {
+		return name === "volume_set";
+	}
+
 	function toggleShowAll() {
 		state.showAll = !state.showAll;
 		try {
@@ -1493,6 +1500,7 @@
 			var prevToken = prevTransfer ? prevTransfer.token : "";
 			state.status = data;
 			refreshPlayerVolumeFromStatus();
+			refreshVolumeSheetFromStatus();
 			handlePhonePing(data);
 			var nextTransfer = data && data.transfer;
 			var nextToken = nextTransfer ? nextTransfer.token : "";
@@ -1729,6 +1737,11 @@
 		brightnessRange: $("#brightnessRange"),
 		brightnessValue: $("#brightnessValue"),
 		brightnessClose: $("#brightnessClose"),
+		volumeModal: $("#volumeModal"),
+		volumeRange: $("#volumeRange"),
+		volumeValue: $("#volumeValue"),
+		volumeMute: $("#volumeMute"),
+		volumeClose: $("#volumeClose"),
 		playerModal: $("#playerModal"),
 		playerList: $("#playerList"),
 		playerVolumeRow: $("#playerVolumeRow"),
@@ -4110,6 +4123,7 @@
 				!isPinned(action.name) &&
 				!isDangerAction(action.name) &&
 				!isBrightnessStep(action.name) &&
+				!isVolumeSet(action.name) &&
 				(state.showAll || !isMenuAction(action.name))
 			);
 		});
@@ -4163,6 +4177,19 @@
 
 		if (group === "Media") {
 			els.grid.appendChild(renderNowCard(state.nowPlaying));
+			if (findAction("volume_set")) {
+				var volTile = makePlainTile(
+					"\uD83D\uDD0A",
+					"Volume",
+					"Presets and slider",
+					"Media",
+					function () {
+						openVolume();
+					}
+				);
+				volTile.setAttribute("data-action", "@volume");
+				els.grid.appendChild(volTile);
+			}
 		}
 
 		// One Brightness tile replaces the up/down pair.
@@ -4282,6 +4309,7 @@
 			if (
 				isHidden(action.name) ||
 				isBrightnessStep(action.name) ||
+				isVolumeSet(action.name) ||
 				(!isGroupVisible(action.group) && !isPinned(action.name))
 			) {
 				return false;
@@ -5067,6 +5095,85 @@
 		return 50;
 	}
 
+	// Dedicated Volume sheet (mirrors the Brightness sheet): presets +
+	// live slider seeded from the real volume, Mute toggle. Shares the
+	// debounced volume_set sender with the playback popup.
+	var volumeSender = createVolumeSender();
+	var volumeSliderActive = false;
+	var volumeSheetPollTimer = null;
+
+	function updateVolumeMuteButton() {
+		var action = findAction("volume_mute");
+		els.volumeMute.hidden = !action;
+		if (!action) {
+			return;
+		}
+		var status = state.status || {};
+		var muted = status.muted === true;
+		els.volumeMute.textContent = muted
+			? "\uD83D\uDD0A Unmute"
+			: "\uD83D\uDD07 Mute";
+		els.volumeMute.setAttribute(
+			"aria-pressed",
+			muted ? "true" : "false"
+		);
+	}
+
+	function refreshVolumeSheetFromStatus() {
+		if (els.volumeModal.hidden) {
+			return;
+		}
+		updateVolumeMuteButton();
+		var status = state.status || {};
+		if (typeof status.volume !== "number") {
+			return;
+		}
+		var value = Math.max(0, Math.min(100, status.volume));
+		if (volumeSliderActive) {
+			volumeSender.noteExternal(value);
+			return;
+		}
+		els.volumeRange.value = String(value);
+		els.volumeValue.textContent = value + "%";
+		volumeSender.seed(value);
+	}
+
+	function stopVolumeSheetPoll() {
+		if (volumeSheetPollTimer) {
+			clearInterval(volumeSheetPollTimer);
+			volumeSheetPollTimer = null;
+		}
+	}
+
+	function openVolume() {
+		if (!findAction("volume_set")) {
+			return;
+		}
+		var seed = currentVolumePercent();
+		els.volumeRange.value = String(seed);
+		els.volumeValue.textContent = seed + "%";
+		volumeSender.seed(seed);
+		updateVolumeMuteButton();
+		volumeSliderActive = false;
+		els.volumeModal.hidden = false;
+		pollStatus();
+		stopVolumeSheetPoll();
+		volumeSheetPollTimer = setInterval(function () {
+			if (els.volumeModal.hidden) {
+				stopVolumeSheetPoll();
+				return;
+			}
+			pollStatus();
+		}, 2000);
+	}
+
+	function closeVolume() {
+		stopVolumeSheetPoll();
+		volumeSliderActive = false;
+		els.volumeModal.hidden = true;
+		volumeSender.flush();
+	}
+
 	var playerVolumeSender = createVolumeSender();
 	var playerVolumeActive = false;
 	var playerPlayPauseButton = null;
@@ -5250,7 +5357,7 @@
 		if (volume) {
 			buttons.push(
 				pageButton("Set volume", "primary", function () {
-					runAction(volume, this);
+					openVolume();
 				})
 			);
 		}
@@ -8154,6 +8261,54 @@
 	document.addEventListener("pointercancel", function () {
 		brightnessSliderActive = false;
 	});
+	els.volumeClose.addEventListener("click", closeVolume);
+	els.volumeModal.addEventListener("click", function (event) {
+		if (event.target === els.volumeModal) {
+			closeVolume();
+		}
+	});
+	els.volumeModal
+		.querySelectorAll(".volume-preset")
+		.forEach(function (button) {
+			button.addEventListener("click", function () {
+				if (blockedBySpectate()) {
+					return;
+				}
+				var value = clampPercent(
+					button.getAttribute("data-volume")
+				);
+				els.volumeRange.value = String(value);
+				els.volumeValue.textContent = value + "%";
+				volumeSender.send(value);
+				volumeSender.flush();
+			});
+		});
+	els.volumeRange.addEventListener("input", function () {
+		var value = clampPercent(els.volumeRange.value);
+		els.volumeValue.textContent = value + "%";
+		volumeSender.send(value);
+	});
+	els.volumeRange.addEventListener("change", function () {
+		volumeSender.flush();
+	});
+	els.volumeRange.addEventListener("pointerdown", function () {
+		volumeSliderActive = true;
+	});
+	els.volumeRange.addEventListener("focus", function () {
+		volumeSliderActive = true;
+	});
+	els.volumeRange.addEventListener("blur", function () {
+		volumeSliderActive = false;
+	});
+	document.addEventListener("pointerup", function () {
+		volumeSliderActive = false;
+	});
+	els.volumeMute.addEventListener("click", function () {
+		var action = findAction("volume_mute");
+		if (action) {
+			runAction(action, els.volumeMute);
+		}
+	});
 	els.themeBtn.addEventListener("click", openThemePicker);
 	els.themeClose.addEventListener("click", closeThemePicker);
 	els.themeModal.addEventListener("click", function (event) {
@@ -8352,6 +8507,11 @@
 		if (!els.brightnessModal.hidden && event.key === "Escape") {
 			event.preventDefault();
 			closeBrightness();
+			return;
+		}
+		if (!els.volumeModal.hidden && event.key === "Escape") {
+			event.preventDefault();
+			closeVolume();
 			return;
 		}
 		if (!els.playerModal.hidden && event.key === "Escape") {
