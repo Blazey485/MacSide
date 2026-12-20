@@ -3318,6 +3318,11 @@
 		}
 	}
 
+	// Set when a long-press drag ends: the click that follows the drop
+	// must not run the dragged (or any other) tile. Checked in the tile
+	// click path and by a one-shot capture suppressor (see drag code).
+	var dragSuppressClickUntil = 0;
+
 	function buildActionTile(action, useQuickLabel, showGroupTag) {
 		var button = document.createElement("button");
 		button.type = "button";
@@ -3362,6 +3367,9 @@
 		}
 		button.appendChild(makeInfoBadge(action));
 		button.addEventListener("click", function () {
+			if (Date.now() < dragSuppressClickUntil) {
+				return;
+			}
 			runAction(action, button);
 		});
 		return button;
@@ -3383,6 +3391,531 @@
 		tile.addEventListener("click", handler);
 		return tile;
 	}
+
+	// ---- Long-press drag to reorder --------------------------------------
+	// Hold a real action tile ~450ms to arm it, then drag it within its
+	// own segment (same group + subgroup subsection, or the Pinned row
+	// on Home). Search results, Admin, plain tiles and spectate devices
+	// never arm. Movement before the timer fires cancels arming, so a
+	// tap still runs the action and a scroll still scrolls.
+	var DRAG_HOLD_MS = 450;
+	var DRAG_MOVE_TOLERANCE = 10;
+	var dragState = null;
+
+	function dragTileFromEvent(event) {
+		var target = event.target;
+		if (!target || !target.closest) {
+			return null;
+		}
+		if (target.closest(".tile-info")) {
+			return null;
+		}
+		return target.closest(".action[data-drag-kind]");
+	}
+
+	function dragSegmentTiles(tile) {
+		var kind = tile.getAttribute("data-drag-kind");
+		var group = tile.getAttribute("data-drag-group");
+		var sub = tile.getAttribute("data-drag-sub");
+		var nodes = els.grid.querySelectorAll(".action[data-drag-kind]");
+		var tiles = [];
+		for (var i = 0; i < nodes.length; i++) {
+			var node = nodes[i];
+			if (node.getAttribute("data-drag-kind") !== kind) {
+				continue;
+			}
+			if (
+				kind === "group" &&
+				(node.getAttribute("data-drag-group") !== group ||
+					node.getAttribute("data-drag-sub") !== sub)
+			) {
+				continue;
+			}
+			tiles.push(node);
+		}
+		return tiles;
+	}
+
+	function dragSnapshotRects(tiles) {
+		return tiles.map(function (tile) {
+			var rect = tile.getBoundingClientRect();
+			return {
+				tile: tile,
+				name: tile.getAttribute("data-action"),
+				rect: {
+					left: rect.left,
+					top: rect.top,
+					right: rect.right,
+					bottom: rect.bottom,
+					width: rect.width,
+					height: rect.height
+				}
+			};
+		});
+	}
+
+	function suppressDragClick() {
+		dragSuppressClickUntil = Date.now() + 700;
+		var timer = setTimeout(function () {
+			document.removeEventListener("click", handler, true);
+		}, 700);
+		function handler(event) {
+			event.stopPropagation();
+			event.preventDefault();
+			clearTimeout(timer);
+			document.removeEventListener("click", handler, true);
+		}
+		document.addEventListener("click", handler, true);
+	}
+
+	function dragCleanupDom(current) {
+		if (current.timer) {
+			clearTimeout(current.timer);
+			current.timer = null;
+		}
+		if (
+			current.placeholder &&
+			current.placeholder.parentNode
+		) {
+			current.placeholder.parentNode.removeChild(
+				current.placeholder
+			);
+		}
+		els.grid.classList.remove("drag-active");
+		if (current.tile) {
+			current.tile.classList.remove("dragging-tile");
+			try {
+				if (
+					current.tile.hasPointerCapture &&
+					current.tile.hasPointerCapture(current.pointerId)
+				) {
+					current.tile.releasePointerCapture(
+						current.pointerId
+					);
+				}
+			} catch (err) {}
+			if (current.tile.parentNode === document.body) {
+				document.body.removeChild(current.tile);
+			}
+		}
+	}
+
+	function cancelPendingDrag() {
+		if (!dragState) {
+			return;
+		}
+		if (dragState.timer) {
+			clearTimeout(dragState.timer);
+		}
+		dragState = null;
+	}
+
+	function cancelArmedDrag() {
+		var current = dragState;
+		if (!current) {
+			return;
+		}
+		dragState = null;
+		dragCleanupDom(current);
+		suppressDragClick();
+		renderGrid();
+	}
+
+	function dragPositionPlaceholder(current) {
+		var placeholder = current.placeholder;
+		if (!placeholder) {
+			return;
+		}
+		if (!current.valid) {
+			if (placeholder.parentNode) {
+				placeholder.parentNode.removeChild(placeholder);
+			}
+			return;
+		}
+		var siblings = current.tiles.filter(function (tile) {
+			return tile !== current.tile;
+		});
+		if (current.insertIndex >= siblings.length) {
+			var last = siblings[siblings.length - 1];
+			if (last) {
+				els.grid.insertBefore(placeholder, last.nextSibling);
+			} else {
+				els.grid.appendChild(placeholder);
+			}
+		} else {
+			els.grid.insertBefore(
+				placeholder,
+				siblings[current.insertIndex]
+			);
+		}
+	}
+
+	function dragInsertionIndex(current, x, y) {
+		var snaps = current.snapshot.filter(function (entry) {
+			return entry.tile !== current.tile;
+		});
+		for (var i = 0; i < snaps.length; i++) {
+			var rect = snaps[i].rect;
+			if (y < rect.top) {
+				return i;
+			}
+			if (y <= rect.bottom && x < rect.left + rect.width / 2) {
+				return i;
+			}
+		}
+		return snaps.length;
+	}
+
+	function dragPointerValid(current, x, y) {
+		var pad = 48;
+		var bounds = current.bounds;
+		return (
+			x >= bounds.left - pad &&
+			x <= bounds.right + pad &&
+			y >= bounds.top - pad &&
+			y <= bounds.bottom + pad
+		);
+	}
+
+	function dragRefreshInsertion(current, x, y) {
+		current.valid = dragPointerValid(current, x, y);
+		if (current.valid) {
+			current.insertIndex = dragInsertionIndex(current, x, y);
+		}
+		dragPositionPlaceholder(current);
+	}
+
+	function dragAutoScroll(current, event) {
+		var scroller = document.querySelector("main");
+		if (!scroller) {
+			return;
+		}
+		var edge = 60;
+		var delta;
+		if (event.clientY < edge) {
+			delta = -18;
+		} else if (event.clientY > window.innerHeight - edge) {
+			delta = 18;
+		} else {
+			return;
+		}
+		var before = scroller.scrollTop;
+		scroller.scrollTop = before + delta;
+		var actual = scroller.scrollTop - before;
+		if (!actual) {
+			return;
+		}
+		current.snapshot.forEach(function (entry) {
+			entry.rect.top -= actual;
+			entry.rect.bottom -= actual;
+		});
+		current.bounds.top -= actual;
+		current.bounds.bottom -= actual;
+		dragRefreshInsertion(current, event.clientX, event.clientY);
+	}
+
+	function armDrag(current) {
+		if (dragState !== current || current.phase !== "pending") {
+			return;
+		}
+		if (
+			isSpectate() ||
+			state.filter.trim() ||
+			!current.tile.parentNode
+		) {
+			cancelPendingDrag();
+			return;
+		}
+		var tile = current.tile;
+		var tiles = dragSegmentTiles(tile);
+		if (tiles.indexOf(tile) < 0) {
+			cancelPendingDrag();
+			return;
+		}
+		var rect = tile.getBoundingClientRect();
+		current.phase = "armed";
+		current.tiles = tiles;
+		current.snapshot = dragSnapshotRects(tiles);
+		current.originalNames = tiles.map(function (entry) {
+			return entry.getAttribute("data-action");
+		});
+		current.bounds = {
+			left: rect.left,
+			top: rect.top,
+			right: rect.right,
+			bottom: rect.bottom
+		};
+		current.snapshot.forEach(function (entry) {
+			current.bounds.left = Math.min(
+				current.bounds.left,
+				entry.rect.left
+			);
+			current.bounds.top = Math.min(
+				current.bounds.top,
+				entry.rect.top
+			);
+			current.bounds.right = Math.max(
+				current.bounds.right,
+				entry.rect.right
+			);
+			current.bounds.bottom = Math.max(
+				current.bounds.bottom,
+				entry.rect.bottom
+			);
+		});
+		current.armX = current.lastX;
+		current.armY = current.lastY;
+		current.valid = true;
+		current.insertIndex = tiles.indexOf(tile);
+		var placeholder = document.createElement("div");
+		placeholder.className = "action drag-placeholder";
+		placeholder.setAttribute("aria-hidden", "true");
+		placeholder.style.height = rect.height + "px";
+		current.placeholder = placeholder;
+		els.grid.insertBefore(placeholder, tile);
+		document.body.appendChild(tile);
+		tile.classList.add("dragging-tile");
+		tile.style.position = "fixed";
+		tile.style.left = rect.left + "px";
+		tile.style.top = rect.top + "px";
+		tile.style.width = rect.width + "px";
+		tile.style.height = rect.height + "px";
+		tile.style.margin = "0";
+		tile.style.zIndex = "1000";
+		els.grid.classList.add("drag-active");
+		try {
+			tile.setPointerCapture(current.pointerId);
+		} catch (err) {}
+		if (navigator.vibrate) {
+			try {
+				navigator.vibrate(10);
+			} catch (err) {}
+		}
+		dragPositionPlaceholder(current);
+	}
+
+	function commitGroupDrag(name, withoutNames, insertIndex) {
+		var index = -1;
+		var action = null;
+		for (var i = 0; i < state.actions.length; i++) {
+			if (state.actions[i].name === name) {
+				index = i;
+				action = state.actions[i];
+				break;
+			}
+		}
+		if (!action) {
+			return;
+		}
+		state.actions.splice(index, 1);
+		function findIndex(targetName) {
+			for (var j = 0; j < state.actions.length; j++) {
+				if (state.actions[j].name === targetName) {
+					return j;
+				}
+			}
+			return -1;
+		}
+		if (insertIndex < withoutNames.length) {
+			var beforeIndex = findIndex(withoutNames[insertIndex]);
+			state.actions.splice(
+				beforeIndex < 0 ? state.actions.length : beforeIndex,
+				0,
+				action
+			);
+		} else if (withoutNames.length) {
+			var afterIndex = findIndex(
+				withoutNames[withoutNames.length - 1]
+			);
+			state.actions.splice(
+				afterIndex < 0
+					? state.actions.length
+					: afterIndex + 1,
+				0,
+				action
+			);
+		} else {
+			state.actions.splice(index, 0, action);
+		}
+	}
+
+	function commitPinnedDrag(newVisibleNames) {
+		var slots = [];
+		for (
+			var i = 0;
+			i < state.layout.pinned.length && slots.length < 6;
+			i++
+		) {
+			var name = state.layout.pinned[i];
+			if (findAction(name) && !isHidden(name)) {
+				slots.push(i);
+			}
+		}
+		if (!slots.length) {
+			// Rendered pinned tiles came from the fallback defaults,
+			// which are not in layout.pinned yet: materialise them.
+			state.layout.pinned = newVisibleNames.slice();
+			return;
+		}
+		slots.forEach(function (slot, order) {
+			if (order < newVisibleNames.length) {
+				state.layout.pinned[slot] = newVisibleNames[order];
+			}
+		});
+	}
+
+	function finishDragDrop(current) {
+		var name = current.name;
+		var kind = current.kind;
+		var withoutNames = current.snapshot
+			.filter(function (entry) {
+				return entry.tile !== current.tile;
+			})
+			.map(function (entry) {
+				return entry.name;
+			});
+		var newNames = withoutNames.slice();
+		if (current.valid) {
+			newNames.splice(current.insertIndex, 0, name);
+		}
+		var unchanged =
+			!current.valid ||
+			newNames.join("\n") === current.originalNames.join("\n");
+		dragState = null;
+		dragCleanupDom(current);
+		suppressDragClick();
+		if (unchanged) {
+			renderGrid();
+			return;
+		}
+		try {
+			if (kind === "pinned") {
+				commitPinnedDrag(newNames);
+			} else {
+				commitGroupDrag(name, withoutNames, current.insertIndex);
+			}
+		} catch (err) {
+			renderGrid();
+			return;
+		}
+		saveLayout();
+	}
+
+	els.grid.addEventListener("pointerdown", function (event) {
+		if (dragState) {
+			return;
+		}
+		if (event.pointerType === "mouse" && event.button !== 0) {
+			return;
+		}
+		var tile = dragTileFromEvent(event);
+		if (!tile || isSpectate() || state.filter.trim()) {
+			return;
+		}
+		if (state.group === "Admin") {
+			return;
+		}
+		var name = tile.getAttribute("data-action");
+		if (!name || name.charAt(0) === "@" || !findAction(name)) {
+			return;
+		}
+		dragState = {
+			phase: "pending",
+			pointerId: event.pointerId,
+			tile: tile,
+			name: name,
+			kind: tile.getAttribute("data-drag-kind"),
+			startX: event.clientX,
+			startY: event.clientY,
+			lastX: event.clientX,
+			lastY: event.clientY,
+			timer: null,
+			placeholder: null,
+			tiles: [],
+			snapshot: [],
+			originalNames: [],
+			bounds: null,
+			valid: true,
+			insertIndex: 0,
+			armX: 0,
+			armY: 0
+		};
+		var current = dragState;
+		current.timer = setTimeout(function () {
+			armDrag(current);
+		}, DRAG_HOLD_MS);
+	});
+	document.addEventListener("pointermove", function (event) {
+		var current = dragState;
+		if (!current || event.pointerId !== current.pointerId) {
+			return;
+		}
+		current.lastX = event.clientX;
+		current.lastY = event.clientY;
+		if (current.phase === "pending") {
+			if (
+				Math.abs(event.clientX - current.startX) >
+					DRAG_MOVE_TOLERANCE ||
+				Math.abs(event.clientY - current.startY) >
+					DRAG_MOVE_TOLERANCE
+			) {
+				cancelPendingDrag();
+			}
+			return;
+		}
+		current.tile.style.transform =
+			"translate(" +
+			(event.clientX - current.armX) +
+			"px," +
+			(event.clientY - current.armY) +
+			"px) scale(1.05)";
+		dragRefreshInsertion(current, event.clientX, event.clientY);
+		dragAutoScroll(current, event);
+	});
+	document.addEventListener("pointerup", function (event) {
+		var current = dragState;
+		if (!current || event.pointerId !== current.pointerId) {
+			return;
+		}
+		if (current.phase === "pending") {
+			cancelPendingDrag();
+			return;
+		}
+		event.preventDefault();
+		finishDragDrop(current);
+	});
+	document.addEventListener("pointercancel", function (event) {
+		var current = dragState;
+		if (!current || event.pointerId !== current.pointerId) {
+			return;
+		}
+		if (current.phase === "pending") {
+			cancelPendingDrag();
+		} else {
+			cancelArmedDrag();
+		}
+	});
+	document.addEventListener("keydown", function (event) {
+		if (event.key !== "Escape" || !dragState) {
+			return;
+		}
+		if (dragState.phase === "pending") {
+			cancelPendingDrag();
+		} else {
+			cancelArmedDrag();
+		}
+	});
+	// Once armed, a touchmove must not become a page scroll (the
+	// browser otherwise takes the gesture over and fires pointercancel).
+	document.addEventListener(
+		"touchmove",
+		function (event) {
+			if (dragState && dragState.phase === "armed") {
+				event.preventDefault();
+			}
+		},
+		{ passive: false }
+	);
 
 	function sectionActions(group) {
 		return state.actions.filter(function (action) {
@@ -3415,17 +3948,24 @@
 	// One section per page: a straight tile grid for the group, like the
 	// other sections. Dangerous actions get their own Admin section.
 	function renderGroupPage(group) {
-		function appendTiles(list) {
+		// segmentKey null = not draggable (Admin). Otherwise the key is
+		// the subgroup heading the tiles sit under ("" for a flat group
+		// or the trailing no-subgroup run), so drag stays in-segment.
+		function appendTiles(list, segmentKey) {
 			list.forEach(function (action) {
-				els.grid.appendChild(
-					buildActionTile(action, false, false)
-				);
+				var tile = buildActionTile(action, false, false);
+				if (segmentKey !== null && segmentKey !== undefined) {
+					tile.setAttribute("data-drag-kind", "group");
+					tile.setAttribute("data-drag-group", group);
+					tile.setAttribute("data-drag-sub", segmentKey);
+				}
+				els.grid.appendChild(tile);
 			});
 		}
 
 		if (group === "Admin") {
 			var danger = dangerActions();
-			appendTiles(danger);
+			appendTiles(danger, null);
 			if (!danger.length) {
 				els.grid.appendChild(
 					makeNode("p", "empty", "No admin actions here.")
@@ -3490,13 +4030,13 @@
 				els.grid.appendChild(
 					makeNode("div", "group-sub", sub)
 				);
-				appendTiles(list);
+				appendTiles(list, sub);
 			});
 			if (grouped[""] && grouped[""].length) {
-				appendTiles(grouped[""]);
+				appendTiles(grouped[""], "");
 			}
 		} else {
-			appendTiles(actions);
+			appendTiles(actions, "");
 		}
 
 		if (group === "Send to Mac") {
@@ -3626,9 +4166,9 @@
 		els.grid.appendChild(pinnedHead);
 		if (state.view.quick) {
 			pinnedHomeActions().forEach(function (action) {
-				els.grid.appendChild(
-					buildActionTile(action, true, false)
-				);
+				var tile = buildActionTile(action, true, false);
+				tile.setAttribute("data-drag-kind", "pinned");
+				els.grid.appendChild(tile);
 			});
 		}
 
