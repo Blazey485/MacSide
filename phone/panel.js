@@ -682,21 +682,184 @@
 		}
 	}
 
-	// Brightness sheet: presets + slider. There is no set-level command
-	// on the Mac side; the up/down actions send the macOS brightness
-	// keys (one step per press, saturating at both ends). The phone
-	// tracks the assumed step level, so after a one-time calibrate at
-	// minimum it only presses the difference to the target.
+	// Brightness sheet: presets + slider backed by the server's direct
+	// read/set API (DisplayServices SPI). The slider seeds from the
+	// Mac's real brightness, applies live (debounced), and polls while
+	// open so Mac keyboard changes show up. Only when the API is
+	// unavailable does it fall back to the legacy key-step method
+	// (brightness_up/down actions), seeded from the last readback.
 	var brightnessBusy = false;
+	var brightnessApiAvailable = null;
+	var brightnessPollTimer = null;
+	var brightnessSliderActive = false;
+	var brightnessSendTimer = null;
+	var brightnessPending = null;
+	var brightnessInFlight = false;
+	var brightnessLastSent = null;
+	var brightnessExternalDrift = false;
+
+	function clampPercent(value) {
+		var percent = parseInt(value, 10) || 0;
+		return Math.max(0, Math.min(100, percent));
+	}
+
+	async function fetchBrightness() {
+		try {
+			var data = await api("/brightness");
+			if (data && typeof data.brightness === "number") {
+				brightnessApiAvailable = true;
+				return clampPercent(Math.round(data.brightness));
+			}
+			brightnessApiAvailable = false;
+			return null;
+		} catch (err) {
+			brightnessApiAvailable = false;
+			return null;
+		}
+	}
+
+	function applyBrightnessReadback(percent) {
+		state.brightnessLevel = percent;
+		state.brightnessSteps = Math.round((percent / 100) * 16);
+		if (!brightnessSliderActive && brightnessPending === null) {
+			els.brightnessRange.value = String(percent);
+			els.brightnessValue.textContent = percent + "%";
+		}
+	}
+
+	function stopBrightnessPoll() {
+		if (brightnessPollTimer) {
+			clearInterval(brightnessPollTimer);
+			brightnessPollTimer = null;
+		}
+	}
+
+	function startBrightnessPoll() {
+		stopBrightnessPoll();
+		brightnessPollTimer = setInterval(function () {
+			if (els.brightnessModal.hidden) {
+				stopBrightnessPoll();
+				return;
+			}
+			fetchBrightness().then(function (percent) {
+				if (percent === null || els.brightnessModal.hidden) {
+					return;
+				}
+				if (brightnessSliderActive) {
+					// Do not fight the thumb, but remember the
+					// Mac moved externally so the release send
+					// still lands the slider's value.
+					if (
+						percent !==
+						clampPercent(els.brightnessRange.value)
+					) {
+						brightnessExternalDrift = true;
+					}
+					return;
+				}
+				applyBrightnessReadback(percent);
+				brightnessLastSent = percent;
+				brightnessExternalDrift = false;
+			});
+		}, 2000);
+	}
 
 	function openBrightness() {
 		els.brightnessRange.value = String(state.brightnessLevel);
 		els.brightnessValue.textContent = state.brightnessLevel + "%";
 		els.brightnessModal.hidden = false;
+		brightnessLastSent = null;
+		fetchBrightness().then(function (percent) {
+			if (percent !== null && !els.brightnessModal.hidden) {
+				applyBrightnessReadback(percent);
+				brightnessLastSent = percent;
+			}
+		});
+		startBrightnessPoll();
 	}
 
 	function closeBrightness() {
+		stopBrightnessPoll();
+		brightnessSliderActive = false;
 		els.brightnessModal.hidden = true;
+		flushBrightness();
+	}
+
+	async function directSetBrightness(percent) {
+		try {
+			var data = await api("/brightness", {
+				method: "POST",
+				body: JSON.stringify({ percent: percent })
+			});
+			if (data && data.ok) {
+				brightnessApiAvailable = true;
+				state.brightnessLevel =
+					typeof data.brightness === "number"
+						? clampPercent(Math.round(data.brightness))
+						: percent;
+				state.brightnessSteps = Math.round(
+					(state.brightnessLevel / 100) * 16
+				);
+				return true;
+			}
+			brightnessApiAvailable = false;
+			return false;
+		} catch (err) {
+			brightnessApiAvailable = false;
+			return false;
+		}
+	}
+
+	function pumpBrightness() {
+		if (brightnessInFlight || brightnessPending === null) {
+			return;
+		}
+		if (isSpectate()) {
+			brightnessPending = null;
+			return;
+		}
+		var percent = brightnessPending;
+		brightnessPending = null;
+		if (
+			percent === brightnessLastSent &&
+			!brightnessExternalDrift
+		) {
+			return;
+		}
+		brightnessExternalDrift = false;
+		if (brightnessSendTimer) {
+			clearTimeout(brightnessSendTimer);
+			brightnessSendTimer = null;
+		}
+		brightnessInFlight = true;
+		brightnessLastSent = percent;
+		directSetBrightness(percent).then(function (ok) {
+			brightnessInFlight = false;
+			if (!ok) {
+				brightnessLastSent = null;
+				// Direct set failed once for this request: fall
+				// back to the key-step delta for it, seeded from
+				// the last tracked level.
+				fallbackSetBrightness(percent);
+			}
+			pumpBrightness();
+		});
+	}
+
+	function queueBrightness(percent) {
+		brightnessPending = percent;
+		if (brightnessSendTimer) {
+			clearTimeout(brightnessSendTimer);
+		}
+		brightnessSendTimer = setTimeout(pumpBrightness, 200);
+	}
+
+	function flushBrightness() {
+		if (brightnessSendTimer) {
+			clearTimeout(brightnessSendTimer);
+			brightnessSendTimer = null;
+		}
+		pumpBrightness();
 	}
 
 	async function pressBrightnessKey(name) {
@@ -712,7 +875,27 @@
 		});
 	}
 
-	async function setBrightness(percent) {
+	function setBrightness(percent) {
+		percent = clampPercent(percent);
+		state.brightnessLevel = percent;
+		els.brightnessRange.value = String(percent);
+		els.brightnessValue.textContent = percent + "%";
+		if (blockedBySpectate()) {
+			return;
+		}
+		if (brightnessApiAvailable === false) {
+			fallbackSetBrightness(percent);
+			return;
+		}
+		brightnessPending = percent;
+		flushBrightness();
+	}
+
+	// Legacy key-step path, used only when the direct API is
+	// unavailable (or a direct set just failed). Seeded from the last
+	// readback via state.brightnessSteps; the 20x-down calibration
+	// dive only happens here, never when the API works.
+	async function fallbackSetBrightness(percent) {
 		if (blockedBySpectate()) {
 			return;
 		}
@@ -4800,14 +4983,16 @@
 		var inFlight = false;
 		var pending = null;
 		var lastSent = null;
+		var externalDrift = false;
 		function pump() {
 			if (inFlight || pending === null) {
 				return;
 			}
-			if (pending === lastSent) {
+			if (pending === lastSent && !externalDrift) {
 				pending = null;
 				return;
 			}
+			externalDrift = false;
 			if (isSpectate()) {
 				pending = null;
 				return;
@@ -4854,9 +5039,15 @@
 			seed: function (value) {
 				lastSent = value;
 				pending = null;
+				externalDrift = false;
 				if (timer) {
 					clearTimeout(timer);
 					timer = null;
+				}
+			},
+			noteExternal: function (value) {
+				if (value !== lastSent) {
+					externalDrift = true;
 				}
 			}
 		};
@@ -4892,7 +5083,6 @@
 
 	function refreshPlayerVolumeFromStatus() {
 		if (
-			playerVolumeActive ||
 			els.playerModal.hidden ||
 			!els.playerVolumeRow ||
 			els.playerVolumeRow.hidden
@@ -4904,6 +5094,10 @@
 			return;
 		}
 		var value = Math.max(0, Math.min(100, status.volume));
+		if (playerVolumeActive) {
+			playerVolumeSender.noteExternal(value);
+			return;
+		}
 		els.playerVolume.value = String(value);
 		els.playerVolumeValue.textContent = value + "%";
 		playerVolumeSender.seed(value);
@@ -7936,13 +8130,29 @@
 			});
 		});
 	els.brightnessRange.addEventListener("input", function () {
-		els.brightnessValue.textContent =
-			els.brightnessRange.value + "%";
+		var percent = clampPercent(els.brightnessRange.value);
+		els.brightnessValue.textContent = percent + "%";
+		if (!isSpectate()) {
+			queueBrightness(percent);
+		}
 	});
 	els.brightnessRange.addEventListener("change", function () {
-		setBrightness(
-			parseInt(els.brightnessRange.value, 10) || 0
-		);
+		setBrightness(clampPercent(els.brightnessRange.value));
+	});
+	els.brightnessRange.addEventListener("pointerdown", function () {
+		brightnessSliderActive = true;
+	});
+	els.brightnessRange.addEventListener("focus", function () {
+		brightnessSliderActive = true;
+	});
+	els.brightnessRange.addEventListener("blur", function () {
+		brightnessSliderActive = false;
+	});
+	document.addEventListener("pointerup", function () {
+		brightnessSliderActive = false;
+	});
+	document.addEventListener("pointercancel", function () {
+		brightnessSliderActive = false;
 	});
 	els.themeBtn.addEventListener("click", openThemePicker);
 	els.themeClose.addEventListener("click", closeThemePicker);
