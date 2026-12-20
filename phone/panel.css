@@ -1097,6 +1097,12 @@
     overflow-wrap: anywhere;
   }
 
+  /* Customize view "Show descriptions" off: hide note text only;
+     live state subtitles and group tags stay visible. */
+  #app.no-descriptions .action-note {
+    display: none;
+  }
+
   /* Live state subtitle (volume, battery, now playing) from /status. */
   .action .action-state {
     margin-top: 4px;

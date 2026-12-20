@@ -18,6 +18,7 @@
 		minimal: false,
 		quick: true,
 		status: true,
+		descriptions: true,
 		hiddenGroups: []
 	};
 	var CHIPS_KEY = "macside.chips";
@@ -234,6 +235,7 @@
 			minimal: false,
 			quick: true,
 			status: true,
+			descriptions: true,
 			hiddenGroups: []
 		},
 		chips: DEFAULT_CHIPS.slice(),
@@ -1080,6 +1082,7 @@
 			minimal: false,
 			quick: true,
 			status: true,
+			descriptions: true,
 			hiddenGroups: DEFAULT_VIEW.hiddenGroups.slice()
 		};
 		try {
@@ -1090,6 +1093,7 @@
 				view.minimal = !!raw.minimal;
 				view.quick = raw.quick !== false;
 				view.status = raw.status !== false;
+				view.descriptions = raw.descriptions !== false;
 				if (Array.isArray(raw.hiddenGroups)) {
 					view.hiddenGroups = raw.hiddenGroups
 						.map(function (group) {
@@ -1202,6 +1206,10 @@
 
 	function applyViewState() {
 		els.app.classList.toggle("minimal-view", state.view.minimal);
+		els.app.classList.toggle(
+			"no-descriptions",
+			state.view.descriptions === false
+		);
 		applyChips();
 		els.statusStrip.hidden =
 			!state.view.status || state.chips.length === 0;
@@ -1304,6 +1312,7 @@
 		setToggle(els.viewMinimal, state.view.minimal);
 		setToggle(els.viewQuick, state.view.quick);
 		setToggle(els.viewStatus, state.view.status);
+		setToggle(els.viewDescriptions, state.view.descriptions);
 		setToggle(els.viewDensity, state.density === "compact");
 		els.viewAll.disabled = state.view.hiddenGroups.length === 0;
 	}
@@ -1731,6 +1740,7 @@
 		viewQuick: $("#viewQuick"),
 		viewStatus: $("#viewStatus"),
 		viewDensity: $("#viewDensity"),
+		viewDescriptions: $("#viewDescriptions"),
 		viewAll: $("#viewAll"),
 		viewClose: $("#viewClose"),
 		brightnessModal: $("#brightnessModal"),
@@ -8037,6 +8047,9 @@
 		setViewFlag("status", !state.view.status);
 	});
 	els.viewDensity.addEventListener("click", toggleDensity);
+	els.viewDescriptions.addEventListener("click", function () {
+		setViewFlag("descriptions", !state.view.descriptions);
+	});
 	els.viewAll.addEventListener("click", showAllGroups);
 	els.viewClose.addEventListener("click", closeView);
 	els.viewModal.addEventListener("click", function (event) {
