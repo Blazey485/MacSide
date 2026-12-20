@@ -601,10 +601,61 @@ try:
         ("/clipboard", b'{"text":"nope"}'),
         ("/transfer", b'{"name":"x","data":"eA=="}'),
         ("/layout", b'{"order":[],"hidden":[],"pinned":[]}'),
+        ("/brightness", b'{"percent":50}'),
     ):
         status, body = kpost(path, spectate_h, payload)
         check("spectate POST %s is denied" % path, status == 403,
               "%s %r" % (status, body))
+
+    # /brightness: spectate may read, nobody unauthenticated may read, and
+    # POST validation rejects bad percents before touching the display.
+    # The SPI writer/reader are monkeypatched so no test ever changes the
+    # real screen brightness of the machine running the suite.
+    status, body = kget("/brightness", spectate_h)
+    check("spectate can read /brightness (int 0..100 or null)",
+          status == 200 and "brightness" in body
+          and (body["brightness"] is None
+               or (isinstance(body["brightness"], int)
+                   and 0 <= body["brightness"] <= 100)),
+          "%s %r" % (status, body))
+    status, body = kget("/brightness", {})
+    check("unauthenticated GET /brightness is 401", status == 401,
+          "%s %r" % (status, body))
+    _orig_write = server._write_display_brightness
+    _orig_read = server._read_display_brightness
+    _written = []
+
+    def _fake_write(value):
+        _written.append(value)
+        return True
+
+    def _fake_read():
+        return _written[-1] if _written else 0.5
+
+    try:
+        server._write_display_brightness = _fake_write
+        server._read_display_brightness = _fake_read
+        status, body = kpost("/brightness", trusted_h, b'{"percent":42}')
+        check("trusted POST /brightness sets directly and reads back",
+              status == 200 and body.get("ok") is True
+              and body.get("brightness") == 42
+              and _written and abs(_written[-1] - 0.42) < 1e-9,
+              "%s %r written=%r" % (status, body, _written))
+        for payload in (b'{"percent":101}', b'{"percent":-1}',
+                        b'{"percent":"50"}', b'{"percent":true}', b'{}'):
+            status, body = kpost("/brightness", trusted_h, payload)
+            check("POST /brightness rejects %s" % payload.decode(),
+                  status == 400 and body.get("ok") is False,
+                  "%s %r" % (status, body))
+        server._write_display_brightness = lambda value: False
+        status, body = kpost("/brightness", trusted_h, b'{"percent":10}')
+        check("unavailable direct set reports ok=false, brightness=null",
+              status == 200 and body.get("ok") is False
+              and body.get("brightness") is None,
+              "%s %r" % (status, body))
+    finally:
+        server._write_display_brightness = _orig_write
+        server._read_display_brightness = _orig_read
 
     # /file: spectate denied before the body is even read (small body here;
     # the raw-socket check below covers the not-read-at-all property).
