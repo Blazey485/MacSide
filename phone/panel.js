@@ -1309,6 +1309,7 @@
 			var prevTransfer = state.status && state.status.transfer;
 			var prevToken = prevTransfer ? prevTransfer.token : "";
 			state.status = data;
+			refreshPlayerVolumeFromStatus();
 			handlePhonePing(data);
 			var nextTransfer = data && data.transfer;
 			var nextToken = nextTransfer ? nextTransfer.token : "";
@@ -1546,9 +1547,10 @@
 		brightnessValue: $("#brightnessValue"),
 		brightnessClose: $("#brightnessClose"),
 		playerModal: $("#playerModal"),
-		playerTrack: $("#playerTrack"),
 		playerList: $("#playerList"),
-		playerClose: $("#playerClose"),
+		playerVolumeRow: $("#playerVolumeRow"),
+		playerVolume: $("#playerVolume"),
+		playerVolumeValue: $("#playerVolumeValue"),
 		outputPickerModal: $("#outputPickerModal"),
 		outputPickerList: $("#outputPickerList"),
 		outputPickerClose: $("#outputPickerClose"),
@@ -4788,40 +4790,171 @@
 		}
 	}
 
+	// Shared debounced volume_set sender for the playback popup volume
+	// bar and the Volume sheet: input events call send() (200ms
+	// debounce), release calls flush() for the final value. Latest
+	// value always wins while a send is in flight — never dropped,
+	// never one request per pixel. Sends go through executeAction.
+	function createVolumeSender() {
+		var timer = null;
+		var inFlight = false;
+		var pending = null;
+		var lastSent = null;
+		function pump() {
+			if (inFlight || pending === null) {
+				return;
+			}
+			if (pending === lastSent) {
+				pending = null;
+				return;
+			}
+			if (isSpectate()) {
+				pending = null;
+				return;
+			}
+			var action = findAction("volume_set");
+			if (!action) {
+				pending = null;
+				return;
+			}
+			var value = pending;
+			pending = null;
+			if (timer) {
+				clearTimeout(timer);
+				timer = null;
+			}
+			inFlight = true;
+			lastSent = value;
+			executeAction(action, String(value), null, {
+				quiet: true,
+				keepBusy: false
+			}).then(function (ok) {
+				inFlight = false;
+				if (!ok) {
+					lastSent = null;
+				}
+				pump();
+			});
+		}
+		return {
+			send: function (value) {
+				pending = value;
+				if (timer) {
+					clearTimeout(timer);
+				}
+				timer = setTimeout(pump, 200);
+			},
+			flush: function () {
+				if (timer) {
+					clearTimeout(timer);
+					timer = null;
+				}
+				pump();
+			},
+			seed: function (value) {
+				lastSent = value;
+				pending = null;
+				if (timer) {
+					clearTimeout(timer);
+					timer = null;
+				}
+			}
+		};
+	}
+
+	function currentVolumePercent() {
+		var status = state.status || {};
+		if (typeof status.volume === "number") {
+			return Math.max(0, Math.min(100, status.volume));
+		}
+		var action = findAction("volume_set");
+		var range =
+			action && action.input ? action.input.range : null;
+		if (range && typeof range.value === "number") {
+			return Math.max(0, Math.min(100, range.value));
+		}
+		return 50;
+	}
+
+	var playerVolumeSender = createVolumeSender();
+	var playerVolumeActive = false;
+	var playerPlayPauseButton = null;
+
+	function refreshPlayerPlayPauseIcon() {
+		if (!playerPlayPauseButton || els.playerModal.hidden) {
+			return;
+		}
+		var now = state.nowPlaying || {};
+		playerPlayPauseButton.textContent = now.playing
+			? "\u23f8"
+			: "\u25b6";
+	}
+
+	function refreshPlayerVolumeFromStatus() {
+		if (
+			playerVolumeActive ||
+			els.playerModal.hidden ||
+			!els.playerVolumeRow ||
+			els.playerVolumeRow.hidden
+		) {
+			return;
+		}
+		var status = state.status || {};
+		if (typeof status.volume !== "number") {
+			return;
+		}
+		var value = Math.max(0, Math.min(100, status.volume));
+		els.playerVolume.value = String(value);
+		els.playerVolumeValue.textContent = value + "%";
+		playerVolumeSender.seed(value);
+	}
+
 	function openPlayerControls() {
 		clear(els.playerList);
-		var data = state.nowPlaying || {};
-		els.playerTrack.textContent = data.playing
-			? [
-					data.title || "Playing",
-					data.artist,
-					data.source
-				]
-					.filter(Boolean)
-					.join(" \u00b7 ")
-			: "Nothing playing right now.";
+		playerPlayPauseButton = null;
+		playerVolumeActive = false;
+		var now = state.nowPlaying || {};
 		[
-			["play_pause", "primary"],
-			["next_track", "ghost"],
-			["previous_track", "ghost"]
+			["previous_track", "ghost", "\u23ee"],
+			["play_pause", "primary", now.playing ? "\u23f8" : "\u25b6"],
+			["next_track", "ghost", "\u23ed"]
 		].forEach(function (entry) {
 			var action = findAction(entry[0]);
 			if (!action) {
 				return;
 			}
-			var button = pageButton(
-				action.icon + " " + action.label,
-				entry[1],
-				function () {
-					runAction(action, this);
-				}
+			var button = makeNode(
+				"button",
+				"btn " + entry[1] + " player-btn",
+				entry[2]
 			);
+			button.type = "button";
+			button.title = action.label;
+			button.setAttribute("aria-label", action.label);
+			if (entry[0] === "play_pause") {
+				playerPlayPauseButton = button;
+			}
+			button.addEventListener("click", function () {
+				runAction(action, button);
+			});
 			els.playerList.appendChild(button);
 		});
+		var volumeAction = findAction("volume_set");
+		els.playerVolumeRow.hidden = !volumeAction;
+		if (volumeAction) {
+			var seed = currentVolumePercent();
+			els.playerVolume.value = String(seed);
+			els.playerVolumeValue.textContent = seed + "%";
+			playerVolumeSender.seed(seed);
+		}
 		els.playerModal.hidden = false;
+		// Refresh the glyph from a fresh poll (the card behind the
+		// popup may be showing a state from a few seconds ago).
+		pollNowPlaying();
 	}
 
 	function closePlayerControls() {
+		playerVolumeActive = false;
 		els.playerModal.hidden = true;
 	}
 
@@ -4898,6 +5031,7 @@
 		try {
 			var data = await api("/now-playing");
 			state.nowPlaying = data;
+			refreshPlayerPlayPauseIcon();
 			var old = document.getElementById("nowCard");
 			if (old && old.parentNode) {
 				old.parentNode.replaceChild(
@@ -7185,6 +7319,133 @@
 		return bytesToBase64(bigIntToBytes(cipher, size));
 	}
 
+	// Post-dialog execution shared by runAction and the live volume
+	// sliders. Same payload, spectate block and error handling as the
+	// dialog path; options.quiet (debounced volume sends) drops the
+	// per-send status/dialogue so sliding does not spam modals, and
+	// options.keepBusy === false leaves state.busy to the caller so
+	// rapid sends are not dropped by runAction's busy gate.
+	async function executeAction(action, text, button, options) {
+		options = options || {};
+		var quiet = !!options.quiet;
+		var keepBusy = options.keepBusy !== false;
+		if (blockedBySpectate()) {
+			return false;
+		}
+		var body = { text: text };
+		if (
+			action.input &&
+			action.input.secret &&
+			text !== null
+		) {
+			try {
+				body.text = encryptSecret(text);
+				body.enc = SECRET_SCHEME;
+			} catch (err) {
+				setStatus("err", err.message);
+				return false;
+			}
+		}
+
+		if (keepBusy) {
+			state.busy = true;
+		}
+		if (button) {
+			button.classList.add("busy");
+			button.setAttribute("aria-busy", "true");
+		}
+		if (!quiet) {
+			setStatus("busy", action.label + "...");
+		}
+
+		try {
+			var data = await api(
+				"/action/" + encodeURIComponent(action.name),
+				{
+					method: "POST",
+					body: JSON.stringify(body)
+				}
+			);
+			if (data.ok) {
+				flashTileDone(button);
+				if (!quiet) {
+					setStatus(
+						"ok",
+						action.label + " - " + (data.message || "Done")
+					);
+				}
+				pollStatus();
+				if (action.name === "screenshot" && !quiet) {
+					openScreenshotOptions();
+					return true;
+				}
+				if (data.output && !quiet) {
+					var outputMessage = "";
+					if (action.name === "clipboard_get") {
+						outputMessage =
+							"This is the raw Mac clipboard. It can contain passwords, 2FA codes, or private text. The activity log records which device read it.";
+					}
+					openDialog({
+						title: action.label,
+						message: outputMessage,
+						output: data.output,
+						ok: "Done",
+						cancel: false
+					});
+				}
+				return true;
+			}
+			setStatus(
+				"err",
+				action.label + " - " + (data.message || "Failed")
+			);
+			if (!quiet) {
+				var msg = data.message || "The action failed.";
+				if (
+					typeof msg === "string" &&
+					msg.indexOf("Server tab") === -1 &&
+					msg.toLowerCase().indexOf("server log") !== -1
+				) {
+					msg += " Open MacSide → Server tab → Server output.";
+				}
+				openDialog({
+					title: action.label,
+					message: msg,
+					ok: "OK",
+					cancel: false
+				});
+			}
+			return false;
+		} catch (err) {
+			if (err.status === 401) {
+				forgetToken();
+				els.tokenInput.value = "";
+				showLock(
+					"That token was not accepted. Check the Terminal on your Mac."
+				);
+				return false;
+			}
+			setStatus("err", err.message || "Failed");
+			if (!quiet) {
+				openDialog({
+					title: "Could not run " + action.label,
+					message: err.message || "Failed",
+					ok: "OK",
+					cancel: false
+				});
+			}
+			return false;
+		} finally {
+			if (keepBusy) {
+				state.busy = false;
+			}
+			if (button) {
+				button.classList.remove("busy");
+				button.removeAttribute("aria-busy");
+			}
+		}
+	}
+
 	async function runAction(action, button) {
 		if (blockedBySpectate()) {
 			return;
@@ -7237,100 +7498,7 @@
 			text = value;
 		}
 
-		var body = { text: text };
-		if (
-			action.input &&
-			action.input.secret &&
-			text !== null
-		) {
-			try {
-				body.text = encryptSecret(text);
-				body.enc = SECRET_SCHEME;
-			} catch (err) {
-				setStatus("err", err.message);
-				return;
-			}
-		}
-
-		state.busy = true;
-		button.classList.add("busy");
-		button.setAttribute("aria-busy", "true");
-		setStatus("busy", action.label + "...");
-
-		try {
-			var data = await api(
-				"/action/" + encodeURIComponent(action.name),
-				{
-					method: "POST",
-					body: JSON.stringify(body)
-				}
-			);
-			if (data.ok) {
-				flashTileDone(button);
-				setStatus(
-					"ok",
-					action.label + " - " + (data.message || "Done")
-				);
-				pollStatus();
-				if (action.name === "screenshot") {
-					openScreenshotOptions();
-					return;
-				}
-				if (data.output) {
-					var outputMessage = "";
-					if (action.name === "clipboard_get") {
-						outputMessage =
-							"This is the raw Mac clipboard. It can contain passwords, 2FA codes, or private text. The activity log records which device read it.";
-					}
-					openDialog({
-						title: action.label,
-						message: outputMessage,
-						output: data.output,
-						ok: "Done",
-						cancel: false
-					});
-				}
-			} else {
-				setStatus(
-					"err",
-					action.label + " - " + (data.message || "Failed")
-				);
-				var msg = data.message || "The action failed.";
-				if (
-					typeof msg === "string" &&
-					msg.indexOf("Server tab") === -1 &&
-					msg.toLowerCase().indexOf("server log") !== -1
-				) {
-					msg += " Open MacSide → Server tab → Server output.";
-				}
-				openDialog({
-					title: action.label,
-					message: msg,
-					ok: "OK",
-					cancel: false
-				});
-			}
-		} catch (err) {
-			if (err.status === 401) {
-				forgetToken();
-				els.tokenInput.value = "";
-				showLock(
-					"That token was not accepted. Check the Terminal on your Mac."
-				);
-				return;
-			}
-			setStatus("err", err.message || "Failed");
-			openDialog({
-				title: "Could not run " + action.label,
-				message: err.message || "Failed",
-				ok: "OK",
-				cancel: false
-			});
-		} finally {
-			state.busy = false;
-			button.classList.remove("busy");
-			button.removeAttribute("aria-busy");
-		}
+		return executeAction(action, text, button);
 	}
 
 	// ---- Button arrangement ------------------------------------------------
@@ -7575,11 +7743,33 @@
 			closeView();
 		}
 	});
-	els.playerClose.addEventListener("click", closePlayerControls);
 	els.playerModal.addEventListener("click", function (event) {
 		if (event.target === els.playerModal) {
 			closePlayerControls();
 		}
+	});
+	els.playerVolume.addEventListener("input", function () {
+		var value = parseInt(els.playerVolume.value, 10) || 0;
+		els.playerVolumeValue.textContent = value + "%";
+		playerVolumeSender.send(value);
+	});
+	els.playerVolume.addEventListener("change", function () {
+		playerVolumeSender.flush();
+	});
+	els.playerVolume.addEventListener("pointerdown", function () {
+		playerVolumeActive = true;
+	});
+	els.playerVolume.addEventListener("focus", function () {
+		playerVolumeActive = true;
+	});
+	els.playerVolume.addEventListener("blur", function () {
+		playerVolumeActive = false;
+	});
+	document.addEventListener("pointerup", function () {
+		playerVolumeActive = false;
+	});
+	document.addEventListener("pointercancel", function () {
+		playerVolumeActive = false;
 	});
 	els.outputPickerClose.addEventListener("click", function () {
 		closeOutputPicker(null);

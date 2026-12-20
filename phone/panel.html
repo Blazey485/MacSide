@@ -1239,19 +1239,33 @@
 				aria-labelledby="playerTitle"
 			>
 				<h2 id="playerTitle">Playback</h2>
-				<p id="playerTrack" class="apps-msg"></p>
 				<div
 					id="playerList"
-					class="menu-list"
+					class="player-controls"
 				></div>
-				<div class="sheet-actions">
-					<button
-						id="playerClose"
-						class="btn primary"
-						type="button"
+				<div
+					id="playerVolumeRow"
+					class="player-volume"
+				>
+					<span
+						class="player-volume-icon"
+						aria-hidden="true"
+						>&#128266;</span
 					>
-						Done
-					</button>
+					<input
+						id="playerVolume"
+						type="range"
+						min="0"
+						max="100"
+						step="1"
+						value="50"
+						aria-label="Volume percent"
+					/>
+					<output
+						id="playerVolumeValue"
+						class="player-volume-value"
+						>50%</output
+					>
 				</div>
 			</div>
 		</div>
