@@ -34,7 +34,8 @@
 		{ id: "output", label: "Audio output", detail: "Current output device" },
 		{ id: "access", label: "My access", detail: "Master / Trusted / Spectate" },
 		{ id: "terminal", label: "Terminal", detail: "Run in Terminal on/off" },
-		{ id: "transfer", label: "File from Mac", detail: "Waiting file name" }
+		{ id: "transfer", label: "File from Mac", detail: "Waiting file name" },
+		{ id: "sys", label: "System", detail: "CPU, RAM and temperatures" }
 	];
 	var CHIP_DOM = {
 		reach: "chipReach",
@@ -44,8 +45,18 @@
 		output: "chipOutput",
 		access: "chipAccess",
 		terminal: "chipTerminal",
-		transfer: "chipTransfer"
+		transfer: "chipTransfer",
+		sys: "chipSys"
 	};
+	// Metrics for the combined System chip, in fixed display order.
+	// All on by default; the owner narrows the subset per phone.
+	var DEFAULT_SYS_METRICS = ["cpu", "ram", "cpuTemp", "gpuTemp"];
+	var SYS_METRIC_CATALOG = [
+		{ id: "cpu", label: "CPU %" },
+		{ id: "ram", label: "RAM %" },
+		{ id: "cpuTemp", label: "CPU temp" },
+		{ id: "gpuTemp", label: "GPU temp" }
+	];
 	var THEMES = [
 		"standard",
 		"oled",
@@ -239,6 +250,7 @@
 			hiddenGroups: []
 		},
 		chips: DEFAULT_CHIPS.slice(),
+		sysMetrics: DEFAULT_SYS_METRICS.slice(),
 		density: "comfortable",
 		brightnessLevel: 50,
 		brightnessSteps: null,
@@ -1113,8 +1125,10 @@
 	}
 
 	// Status chips are a phone-local choice, like the view settings:
-	// which premade chips show in the strip. Stored as a plain list
-	// of chip ids under CHIPS_KEY.
+	// which premade chips show in the strip, plus the System chip's
+	// metric subset. Stored under CHIPS_KEY as {chips, sysMetrics};
+	// the legacy plain chip-id array still loads (metrics default
+	// to all on).
 	function loadChips() {
 		try {
 			var raw = localStorage.getItem(CHIPS_KEY);
@@ -1122,10 +1136,31 @@
 				return DEFAULT_CHIPS.slice();
 			}
 			var parsed = JSON.parse(raw);
-			if (!Array.isArray(parsed)) {
+			var ids = null;
+			if (Array.isArray(parsed)) {
+				ids = parsed;
+			} else if (
+				parsed &&
+				typeof parsed === "object" &&
+				Array.isArray(parsed.chips)
+			) {
+				ids = parsed.chips;
+				if (Array.isArray(parsed.sysMetrics)) {
+					state.sysMetrics = parsed.sysMetrics.filter(
+						function (id) {
+							return SYS_METRIC_CATALOG.some(
+								function (metric) {
+									return metric.id === id;
+								}
+							);
+						}
+					);
+				}
+			}
+			if (!ids) {
 				return DEFAULT_CHIPS.slice();
 			}
-			return parsed.filter(function (id) {
+			return ids.filter(function (id) {
 				return CHIP_CATALOG.some(function (chip) {
 					return chip.id === id;
 				});
@@ -1137,8 +1172,30 @@
 
 	function saveChips() {
 		try {
-			localStorage.setItem(CHIPS_KEY, JSON.stringify(state.chips));
+			localStorage.setItem(
+				CHIPS_KEY,
+				JSON.stringify({
+					chips: state.chips,
+					sysMetrics: state.sysMetrics
+				})
+			);
 		} catch (err) {}
+	}
+
+	function sysMetricEnabled(id) {
+		return state.sysMetrics.indexOf(id) >= 0;
+	}
+
+	function toggleSysMetric(id) {
+		var index = state.sysMetrics.indexOf(id);
+		if (index >= 0) {
+			state.sysMetrics.splice(index, 1);
+		} else {
+			state.sysMetrics.push(id);
+		}
+		saveChips();
+		updateSysChip();
+		renderChips();
 	}
 
 	function chipEnabled(id) {
@@ -1152,6 +1209,360 @@
 				el.hidden = !chipEnabled(chip.id);
 			}
 		});
+		if (chipEnabled("sys")) {
+			startSysPolling();
+		} else {
+			stopSysPolling();
+		}
+	}
+
+	// /system-info polling for the System chip (and its sheet). Runs
+	// only while the chip is enabled and the app is visible; the
+	// Stats/System page has its own separate timer.
+	var sysPollTimer = null;
+	var sysPollBusy = false;
+
+	function stopSysPolling() {
+		if (sysPollTimer) {
+			clearInterval(sysPollTimer);
+			sysPollTimer = null;
+		}
+	}
+
+	function startSysPolling() {
+		if (sysPollTimer) {
+			return;
+		}
+		pollSysInfo();
+		sysPollTimer = setInterval(pollSysInfo, 5000);
+	}
+
+	async function pollSysInfo() {
+		if (
+			sysPollBusy ||
+			!state.token ||
+			els.app.hidden ||
+			document.visibilityState === "hidden" ||
+			!chipEnabled("sys")
+		) {
+			return;
+		}
+		sysPollBusy = true;
+		try {
+			var info = await api("/system-info");
+			state.systemInfo = info;
+			updateSysChip();
+			refreshSysSheet();
+		} catch (err) {
+			// Keep the last good chip text; the strip already
+			// shows connection problems via the status poll.
+		} finally {
+			sysPollBusy = false;
+		}
+	}
+
+	function updateSysChip() {
+		if (!els.chipSys) {
+			return;
+		}
+		var info = state.systemInfo || {};
+		var parts = [];
+		if (
+			sysMetricEnabled("cpu") &&
+			typeof info.cpu_percent === "number"
+		) {
+			parts.push(info.cpu_percent + "%");
+		}
+		if (
+			sysMetricEnabled("ram") &&
+			typeof info.memory_percent === "number"
+		) {
+			parts.push(info.memory_percent + "%");
+		}
+		if (
+			sysMetricEnabled("cpuTemp") &&
+			typeof info.cpu_temp_c === "number"
+		) {
+			parts.push(Math.round(info.cpu_temp_c) + "\u00b0");
+		}
+		if (
+			sysMetricEnabled("gpuTemp") &&
+			typeof info.gpu_temp_c === "number"
+		) {
+			parts.push(Math.round(info.gpu_temp_c) + "\u00b0");
+		}
+		setStatusChip(
+			els.chipSys,
+			els.sysText,
+			parts.length ? parts.join(" \u00b7 ") : "Sys --"
+		);
+	}
+
+	// Battery sheet: big %, state, time remaining, power source.
+	// Desktop machines (no battery) show the No-battery state.
+	function formatBatteryTime(seconds, toFull) {
+		var totalMins = Math.round(seconds / 60);
+		var hours = Math.floor(totalMins / 60);
+		return (
+			"~" +
+			hours +
+			" h " +
+			(totalMins % 60) +
+			" min to " +
+			(toFull ? "full" : "empty")
+		);
+	}
+
+	function refreshBatterySheet() {
+		if (!els.batteryModal || els.batteryModal.hidden) {
+			return;
+		}
+		var status = state.status || {};
+		var percent =
+			typeof status.battery === "number" ? status.battery : null;
+		var source = status.battery_source || null;
+		els.batteryBig.textContent =
+			percent === null ? "\u2014" : percent + "%";
+		var stateWord;
+		if (percent === null) {
+			stateWord = "No battery";
+		} else if (source === "ac") {
+			stateWord = percent >= 100 ? "Charged" : "Charging";
+		} else if (source === "battery") {
+			stateWord = "Discharging";
+		} else if (percent >= 100) {
+			stateWord = "Charged";
+		} else {
+			stateWord = status.charging ? "Charging" : "Discharging";
+		}
+		els.batteryState.textContent = stateWord;
+		if (percent === null) {
+			els.batteryTime.textContent = "\u2014";
+		} else if (typeof status.battery_seconds === "number") {
+			els.batteryTime.textContent = formatBatteryTime(
+				status.battery_seconds,
+				source === "ac" || status.charging === true
+			);
+		} else {
+			els.batteryTime.textContent = "Calculating\u2026";
+		}
+		els.batterySource.textContent =
+			source === "ac"
+				? "Plugged in (AC)"
+				: source === "battery"
+					? "On battery"
+					: "\u2014";
+	}
+
+	function openBattery() {
+		els.batteryModal.hidden = false;
+		refreshBatterySheet();
+	}
+
+	function closeBattery() {
+		els.batteryModal.hidden = true;
+	}
+
+	// System sheet: the Stats page numbers as a compact detail list.
+	function sysTempText(value) {
+		return typeof value === "number"
+			? Math.round(value) + "\u00b0C"
+			: "\u2014";
+	}
+
+	function sysBytes(value) {
+		return typeof value === "number" ? fmtBytes(value) : "\u2014";
+	}
+
+	function refreshSysSheet() {
+		if (!els.sysModal || els.sysModal.hidden) {
+			return;
+		}
+		clear(els.sysDetails);
+		var info = state.systemInfo;
+		if (!info) {
+			els.sysDetails.appendChild(infoRow("System", "Loading\u2026"));
+			return;
+		}
+		var cpuParts = [];
+		if (typeof info.cpu_percent === "number") {
+			cpuParts.push(info.cpu_percent + "%");
+		}
+		if (typeof info.cpu_cores === "number") {
+			cpuParts.push(info.cpu_cores + " cores");
+		}
+		if (Array.isArray(info.cpu_load) && info.cpu_load.length) {
+			cpuParts.push("load " + info.cpu_load.join(" / "));
+		}
+		els.sysDetails.appendChild(
+			infoRow("CPU", cpuParts.join(" \u00b7 ") || "\u2014")
+		);
+		els.sysDetails.appendChild(
+			infoRow("CPU temp", sysTempText(info.cpu_temp_c))
+		);
+		els.sysDetails.appendChild(
+			infoRow("GPU temp", sysTempText(info.gpu_temp_c))
+		);
+		els.sysDetails.appendChild(
+			infoRow(
+				"Fans",
+				Array.isArray(info.fans_rpm) && info.fans_rpm.length
+					? info.fans_rpm
+							.map(function (rpm) {
+								return Math.round(rpm);
+							})
+							.join(" \u00b7 ") + " RPM"
+					: "\u2014"
+			)
+		);
+		var memoryParts = [];
+		if (typeof info.memory_percent === "number") {
+			memoryParts.push(info.memory_percent + "%");
+		}
+		if (typeof info.memory_used === "number") {
+			memoryParts.push(
+				sysBytes(info.memory_used) +
+					" of " +
+					sysBytes(info.memory_total)
+			);
+		}
+		els.sysDetails.appendChild(
+			infoRow("Memory", memoryParts.join(" \u00b7 ") || "\u2014")
+		);
+		els.sysDetails.appendChild(
+			infoRow("Free memory", sysBytes(info.memory_free))
+		);
+		els.sysDetails.appendChild(
+			infoRow("Wired memory", sysBytes(info.memory_wired))
+		);
+		els.sysDetails.appendChild(
+			infoRow(
+				"Compressed memory",
+				sysBytes(info.memory_compressed)
+			)
+		);
+		els.sysDetails.appendChild(
+			infoRow(
+				"Swap",
+				typeof info.memory_swap_total === "number"
+					? sysBytes(info.memory_swap_used || 0) +
+						" of " +
+						sysBytes(info.memory_swap_total)
+					: "\u2014"
+			)
+		);
+		var diskParts = [];
+		if (typeof info.disk_percent === "number") {
+			diskParts.push(info.disk_percent + "%");
+		}
+		if (typeof info.disk_free === "number") {
+			diskParts.push(sysBytes(info.disk_free) + " free");
+		}
+		els.sysDetails.appendChild(
+			infoRow("Disk", diskParts.join(" \u00b7 ") || "\u2014")
+		);
+		els.sysDetails.appendChild(
+			infoRow(
+				"Uptime",
+				typeof info.uptime_seconds === "number"
+					? fmtUptime(info.uptime_seconds)
+					: "\u2014"
+			)
+		);
+		els.sysDetails.appendChild(
+			infoRow("Computer", info.computer || "\u2014")
+		);
+		els.sysDetails.appendChild(
+			infoRow("macOS", info.macos || "\u2014")
+		);
+	}
+
+	function openSysSheet() {
+		els.sysModal.hidden = false;
+		refreshSysSheet();
+		pollSysInfo();
+	}
+
+	function closeSysSheet() {
+		els.sysModal.hidden = true;
+	}
+
+	// Shared info sheet for the remaining chips: what the chip shows,
+	// its current text, and the relevant live detail.
+	function openChipInfo(id) {
+		var chip = null;
+		CHIP_CATALOG.forEach(function (entry) {
+			if (entry.id === id) {
+				chip = entry;
+			}
+		});
+		els.chipInfoTitle.textContent = chip ? chip.label : "Status";
+		clear(els.chipInfoLines);
+		if (chip) {
+			els.chipInfoLines.appendChild(infoRow("Shows", chip.detail));
+		}
+		var textEls = {
+			reach: els.reachText,
+			vol: els.volText,
+			battery: els.batteryText,
+			now: els.nowText,
+			output: els.outputText,
+			access: els.accessText,
+			terminal: els.terminalText,
+			transfer: els.transferText,
+			sys: els.sysText
+		};
+		var live = textEls[id] ? textEls[id].textContent : "";
+		els.chipInfoLines.appendChild(infoRow("Now", live || "\u2014"));
+		var status = state.status || {};
+		if (id === "reach") {
+			els.chipInfoLines.appendChild(
+				infoRow(
+					"Detail",
+					status.locked === true
+						? "Locked"
+						: status.locked === false
+							? "Unlocked"
+							: "Unknown"
+				)
+			);
+		} else if (id === "access") {
+			var role = state.deviceStatus || state.role;
+			els.chipInfoLines.appendChild(
+				infoRow(
+					"Your access",
+					role === "admin"
+						? "Master (admin)"
+						: role === "spectate"
+							? "Spectate (view-only)"
+							: role
+								? "Trusted device"
+								: "\u2014"
+				)
+			);
+		} else if (id === "terminal") {
+			els.chipInfoLines.appendChild(
+				infoRow(
+					"Detail",
+					state.terminal
+						? "On (admin devices only)"
+						: "Off"
+				)
+			);
+		} else if (id === "transfer") {
+			var transfer = status.transfer;
+			els.chipInfoLines.appendChild(
+				infoRow(
+					"Waiting file",
+					transfer && transfer.name ? transfer.name : "None"
+				)
+			);
+		}
+		els.chipInfoModal.hidden = false;
+	}
+
+	function closeChipInfo() {
+		els.chipInfoModal.hidden = true;
 	}
 
 	function renderChips() {
@@ -1175,6 +1586,36 @@
 				toggleChip(chip.id);
 			});
 			els.chipsList.appendChild(row);
+			if (chip.id === "sys" && on) {
+				SYS_METRIC_CATALOG.forEach(function (metric) {
+					var metricOn = sysMetricEnabled(metric.id);
+					var sub = makeNode(
+						"button",
+						"view-row chip-sub" + (metricOn ? " on" : ""),
+						""
+					);
+					sub.type = "button";
+					sub.setAttribute(
+						"aria-pressed",
+						metricOn ? "true" : "false"
+					);
+					sub.appendChild(makeNode("span", "view-dot", ""));
+					sub.appendChild(
+						makeNode("span", "view-name", metric.label)
+					);
+					sub.appendChild(
+						makeNode(
+							"span",
+							"view-state",
+							metricOn ? "Shown" : "Hidden"
+						)
+					);
+					sub.addEventListener("click", function () {
+						toggleSysMetric(metric.id);
+					});
+					els.chipsList.appendChild(sub);
+				});
+			}
 		});
 	}
 
@@ -1479,19 +1920,23 @@
 		}
 	}
 
+	// Media chip: only the first 6 characters of the track title (no
+	// artist, no ellipsis, no Paused prefix). Paused shows the same
+	// text with the warn kind; nothing playing shows "Idle". The full
+	// title/artist stays on the now-playing card.
 	function setNowChip() {
 		var now = state.nowPlaying;
 		var text;
+		var kind = "";
 		if (!now || !now.title) {
-			text = "Nothing playing";
-		} else if (now.playing) {
-			text = [now.title, now.artist]
-				.filter(Boolean)
-				.join(" · ");
+			text = "Idle";
 		} else {
-			text = "Paused · " + now.title;
+			text = Array.from(now.title).slice(0, 6).join("");
+			if (!now.playing) {
+				kind = "warn";
+			}
 		}
-		setStatusChip(els.chipNow, els.nowText, text);
+		setStatusChip(els.chipNow, els.nowText, text, kind);
 	}
 
 	async function pollStatus() {
@@ -1510,6 +1955,7 @@
 			state.status = data;
 			refreshPlayerVolumeFromStatus();
 			refreshVolumeSheetFromStatus();
+			refreshBatterySheet();
 			handlePhonePing(data);
 			var nextTransfer = data && data.transfer;
 			var nextToken = nextTransfer ? nextTransfer.token : "";
@@ -1680,8 +2126,12 @@
 	document.addEventListener("visibilitychange", function () {
 		if (document.visibilityState === "hidden") {
 			stopStatusPolling();
+			stopSysPolling();
 		} else if (!els.app.hidden && state.token) {
 			startStatusPolling();
+			if (chipEnabled("sys")) {
+				startSysPolling();
+			}
 		}
 	});
 
@@ -1710,6 +2160,21 @@
 		terminalText: $("#terminalText"),
 		chipTransfer: $("#chipTransfer"),
 		transferText: $("#transferText"),
+		chipSys: $("#chipSys"),
+		sysText: $("#sysText"),
+		batteryModal: $("#batteryModal"),
+		batteryBig: $("#batteryBig"),
+		batteryState: $("#batteryState"),
+		batteryTime: $("#batteryTime"),
+		batterySource: $("#batterySource"),
+		batteryClose: $("#batteryClose"),
+		sysModal: $("#sysModal"),
+		sysDetails: $("#sysDetails"),
+		sysClose: $("#sysClose"),
+		chipInfoModal: $("#chipInfoModal"),
+		chipInfoTitle: $("#chipInfoTitle"),
+		chipInfoLines: $("#chipInfoLines"),
+		chipInfoClose: $("#chipInfoClose"),
 		filterInput: $("#filterInput"),
 		filterClear: $("#filterClear"),
 		filterCount: $("#filterCount"),
@@ -6738,8 +7203,8 @@
 			"Tap i on any tile for notes, favorites, and hiding.",
 			"Use More for Scenes, Backup, and the other panels. Settings holds rare actions, devices, apps, scripts, and themes. The Help button opens this popup.",
 			"Send note is a normal notification; Force note shows a dialog even during Do Not Disturb.",
-			"Use Settings > Arrange buttons to pin any buttons to Home. There is no pin limit.",
-			"Use Settings > Customize view on each phone to show only pinned buttons and status, or hide groups like Apps, System, and Media.",
+			"Hold any button, then drag to move it. Use Settings > Arrange buttons to pin any buttons to Home or reorder with the arrows; there is no pin limit.",
+			"Use Settings > Customize view on each phone to show only pinned buttons and status, hide groups like Apps, System, and Media, or turn button descriptions on or off. Tap a status chip at the top to open its sheet (volume, battery, playback, system stats).",
 			"Home shows the clock and quick buttons. Scenes can be built on the phone; Stats shows your most-used buttons. Backup keeps a private copy on the Mac after every change and can restore a deleted item.",
 			"Add a shortcut: iPhone Safari Share > Add to Home Screen, or Android Chrome menu > Install app. It opens full-screen and keeps you signed in."
 		].forEach(function (text) {
@@ -8050,6 +8515,50 @@
 	els.viewDescriptions.addEventListener("click", function () {
 		setViewFlag("descriptions", !state.view.descriptions);
 	});
+	els.statusStrip.addEventListener("click", function (event) {
+		var chip =
+			event.target && event.target.closest
+				? event.target.closest("[data-chip]")
+				: null;
+		if (!chip) {
+			return;
+		}
+		var id = chip.getAttribute("data-chip");
+		if (id === "vol") {
+			openVolume();
+		} else if (id === "battery") {
+			openBattery();
+		} else if (id === "now") {
+			openPlayerControls();
+		} else if (id === "output") {
+			var outputAction = findAction("audio_output_select");
+			if (outputAction) {
+				runAction(outputAction, chip);
+			}
+		} else if (id === "sys") {
+			openSysSheet();
+		} else {
+			openChipInfo(id);
+		}
+	});
+	els.batteryClose.addEventListener("click", closeBattery);
+	els.batteryModal.addEventListener("click", function (event) {
+		if (event.target === els.batteryModal) {
+			closeBattery();
+		}
+	});
+	els.sysClose.addEventListener("click", closeSysSheet);
+	els.sysModal.addEventListener("click", function (event) {
+		if (event.target === els.sysModal) {
+			closeSysSheet();
+		}
+	});
+	els.chipInfoClose.addEventListener("click", closeChipInfo);
+	els.chipInfoModal.addEventListener("click", function (event) {
+		if (event.target === els.chipInfoModal) {
+			closeChipInfo();
+		}
+	});
 	els.viewAll.addEventListener("click", showAllGroups);
 	els.viewClose.addEventListener("click", closeView);
 	els.viewModal.addEventListener("click", function (event) {
@@ -8525,6 +9034,21 @@
 		if (!els.volumeModal.hidden && event.key === "Escape") {
 			event.preventDefault();
 			closeVolume();
+			return;
+		}
+		if (!els.batteryModal.hidden && event.key === "Escape") {
+			event.preventDefault();
+			closeBattery();
+			return;
+		}
+		if (!els.sysModal.hidden && event.key === "Escape") {
+			event.preventDefault();
+			closeSysSheet();
+			return;
+		}
+		if (!els.chipInfoModal.hidden && event.key === "Escape") {
+			event.preventDefault();
+			closeChipInfo();
 			return;
 		}
 		if (!els.playerModal.hidden && event.key === "Escape") {
