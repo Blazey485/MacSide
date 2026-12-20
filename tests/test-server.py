@@ -151,6 +151,37 @@ check("system-info memory breakdown fields",
                    "memory_swap_used")})
 
 # ---------------------------------------------------------------------------
+# 1c. pmset battery parser (pure): charging / discharging / full / none
+# ---------------------------------------------------------------------------
+print("1c. pmset battery parser")
+check("pmset charging on AC with time-to-full",
+      server._parse_pmset_battery(
+          "Now drawing from 'AC Power'\n"
+          " -InternalBattery-0 (id=123)\t85%; charging; 1:23 remaining present: true")
+      == (85, True, 4980, "ac"))
+check("pmset discharging on battery with time-to-empty",
+      server._parse_pmset_battery(
+          "Now drawing from 'Battery Power'\n"
+          " -InternalBattery-0 (id=123)\t42%; discharging; 2:05 remaining present: true")
+      == (42, False, 7500, "battery"))
+check("pmset charged full on AC",
+      server._parse_pmset_battery(
+          "Now drawing from 'AC Power'\n"
+          " -InternalBattery-0 (id=123)\t100%; charged; 0:00 remaining present: true")
+      == (100, True, 0, "ac"))
+check("pmset not charging on AC has no seconds estimate",
+      server._parse_pmset_battery(
+          "Now drawing from 'AC Power'\n"
+          " -InternalBattery-0 (id=123)\t100%; not charging present: true")
+      == (100, True, None, "ac"))
+check("pmset desktop with no battery line",
+      server._parse_pmset_battery("Now drawing from 'AC Power'")
+      == (None, True, None, "ac"))
+check("pmset empty output stays all-None",
+      server._parse_pmset_battery("") == (None, None, None, None)
+      and server._parse_pmset_battery(None) == (None, None, None, None))
+
+# ---------------------------------------------------------------------------
 # 2. Debounced auto-backup
 # ---------------------------------------------------------------------------
 print("2. debounced auto-backup")

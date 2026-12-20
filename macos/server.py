@@ -3197,6 +3197,40 @@ def stage_transfer(name, file_bytes, kind="file"):
     return _transfer_public(transfer)
 
 
+def _parse_pmset_battery(text):
+    """Parse `pmset -g batt` output into status fields.
+
+    Returns (percent, charging, seconds, source):
+    - percent: int 0..100 or None (desktop/no battery)
+    - charging: bool or None (existing semantics preserved: AC Power
+      text or a charging/charged/full marker counts as charging)
+    - seconds: int seconds remaining (to full when charging, to empty
+      when discharging) or None ("not charging", full, unknown)
+    - source: "ac" | "battery" | None
+    Pure function so the sample-line cases are unit-testable.
+    """
+    if not text:
+        return None, None, None, None
+    lowered = text.lower()
+    match = re.search(r"(\d{1,3})%", text)
+    percent = min(100, max(0, int(match.group(1)))) if match else None
+    charging = bool(
+        re.search(r";\s*(?:charging|charged|full)\b", lowered)
+        or "ac power" in lowered
+    )
+    if "ac power" in lowered:
+        source = "ac"
+    elif "battery power" in lowered:
+        source = "battery"
+    else:
+        source = None
+    seconds = None
+    remaining = re.search(r"(\d+):(\d{2})\s+remaining", lowered)
+    if remaining:
+        seconds = int(remaining.group(1)) * 3600 + int(remaining.group(2)) * 60
+    return percent, charging, seconds, source
+
+
 def _read_status():
     """Read volume, battery and lock state. Runs at most once per TTL."""
     volume = None
@@ -3216,18 +3250,9 @@ def _read_status():
                 volume = int(parts[0])
             muted = parts[1].lower() == "true"
 
-    battery = None
-    charging = None
-    power = short_output(["/usr/bin/pmset", "-g", "batt"])
-    if power:
-        match = re.search(r"(\d{1,3})%", power)
-        if match:
-            battery = min(100, max(0, int(match.group(1))))
-        lowered = power.lower()
-        charging = bool(
-            re.search(r";\s*(?:charging|charged|full)\b", lowered)
-            or "ac power" in lowered
-        )
+    battery, charging, battery_seconds, battery_source = _parse_pmset_battery(
+        short_output(["/usr/bin/pmset", "-g", "batt"])
+    )
 
     # IOConsoleLocked on the Root object is an explicit Yes/No (unlike
     # CGSSessionScreenIsLocked, which is simply absent when unlocked), so
@@ -3246,6 +3271,8 @@ def _read_status():
         "muted": muted,
         "battery": battery,
         "charging": charging,
+        "battery_seconds": battery_seconds,
+        "battery_source": battery_source,
         "locked": locked,
         # For the optional Audio output status chip (and tile subtitle).
         # Empty string when SwitchAudioSource is unavailable.
