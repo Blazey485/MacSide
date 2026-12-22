@@ -3197,6 +3197,40 @@ def stage_transfer(name, file_bytes, kind="file"):
     return _transfer_public(transfer)
 
 
+def _parse_pmset_battery(text):
+    """Parse `pmset -g batt` output into status fields.
+
+    Returns (percent, charging, seconds, source):
+    - percent: int 0..100 or None (desktop/no battery)
+    - charging: bool or None (existing semantics preserved: AC Power
+      text or a charging/charged/full marker counts as charging)
+    - seconds: int seconds remaining (to full when charging, to empty
+      when discharging) or None ("not charging", full, unknown)
+    - source: "ac" | "battery" | None
+    Pure function so the sample-line cases are unit-testable.
+    """
+    if not text:
+        return None, None, None, None
+    lowered = text.lower()
+    match = re.search(r"(\d{1,3})%", text)
+    percent = min(100, max(0, int(match.group(1)))) if match else None
+    charging = bool(
+        re.search(r";\s*(?:charging|charged|full)\b", lowered)
+        or "ac power" in lowered
+    )
+    if "ac power" in lowered:
+        source = "ac"
+    elif "battery power" in lowered:
+        source = "battery"
+    else:
+        source = None
+    seconds = None
+    remaining = re.search(r"(\d+):(\d{2})\s+remaining", lowered)
+    if remaining:
+        seconds = int(remaining.group(1)) * 3600 + int(remaining.group(2)) * 60
+    return percent, charging, seconds, source
+
+
 def _read_status():
     """Read volume, battery and lock state. Runs at most once per TTL."""
     volume = None
@@ -3216,18 +3250,9 @@ def _read_status():
                 volume = int(parts[0])
             muted = parts[1].lower() == "true"
 
-    battery = None
-    charging = None
-    power = short_output(["/usr/bin/pmset", "-g", "batt"])
-    if power:
-        match = re.search(r"(\d{1,3})%", power)
-        if match:
-            battery = min(100, max(0, int(match.group(1))))
-        lowered = power.lower()
-        charging = bool(
-            re.search(r";\s*(?:charging|charged|full)\b", lowered)
-            or "ac power" in lowered
-        )
+    battery, charging, battery_seconds, battery_source = _parse_pmset_battery(
+        short_output(["/usr/bin/pmset", "-g", "batt"])
+    )
 
     # IOConsoleLocked on the Root object is an explicit Yes/No (unlike
     # CGSSessionScreenIsLocked, which is simply absent when unlocked), so
@@ -3246,6 +3271,8 @@ def _read_status():
         "muted": muted,
         "battery": battery,
         "charging": charging,
+        "battery_seconds": battery_seconds,
+        "battery_source": battery_source,
         "locked": locked,
         # For the optional Audio output status chip (and tile subtitle).
         # Empty string when SwitchAudioSource is unavailable.
@@ -3271,6 +3298,98 @@ def invalidate_status_cache():
     with _status_lock:
         _status_cache["at"] = 0.0
         _status_cache["data"] = None
+
+
+# ---------------------------------------------------------------------------
+# Display brightness via the private DisplayServices SPI (stdlib ctypes).
+# CGMainDisplayID comes from CoreGraphics; DisplayServicesGetBrightness /
+# DisplayServicesSetBrightness (rc 0 == success, float 0..1) live in the
+# private DisplayServices framework. Verified on the dev Mac: get rc=0
+# value=0.50, set to 0.55 read back 0.55, restore 0.50. Any failure (no
+# built-in display, framework missing) degrades to None/False so the
+# panel can fall back to the brightness key-step actions.
+# ---------------------------------------------------------------------------
+_brightness_spi = None
+_brightness_spi_tried = False
+
+
+def _load_brightness_spi():
+    global _brightness_spi, _brightness_spi_tried
+    if _brightness_spi_tried:
+        return _brightness_spi
+    _brightness_spi_tried = True
+    try:
+        core_graphics = ctypes.CDLL(
+            "/System/Library/Frameworks/CoreGraphics.framework/CoreGraphics"
+        )
+        display_services = ctypes.CDLL(
+            "/System/Library/PrivateFrameworks/DisplayServices.framework"
+            "/DisplayServices"
+        )
+        core_graphics.CGMainDisplayID.restype = ctypes.c_uint32
+        core_graphics.CGMainDisplayID.argtypes = []
+        display_services.DisplayServicesGetBrightness.restype = ctypes.c_int
+        display_services.DisplayServicesGetBrightness.argtypes = [
+            ctypes.c_uint32,
+            ctypes.POINTER(ctypes.c_float),
+        ]
+        display_services.DisplayServicesSetBrightness.restype = ctypes.c_int
+        display_services.DisplayServicesSetBrightness.argtypes = [
+            ctypes.c_uint32,
+            ctypes.c_float,
+        ]
+        _brightness_spi = (core_graphics, display_services)
+    except Exception:
+        _brightness_spi = None
+    return _brightness_spi
+
+
+def _read_display_brightness():
+    """Main display brightness as a 0..1 float, or None when unavailable."""
+    spi = _load_brightness_spi()
+    if spi is None:
+        return None
+    core_graphics, display_services = spi
+    try:
+        display_id = core_graphics.CGMainDisplayID()
+        if not display_id:
+            return None
+        value = ctypes.c_float(0.0)
+        rc = display_services.DisplayServicesGetBrightness(
+            display_id, ctypes.byref(value)
+        )
+        if rc != 0:
+            return None
+        return max(0.0, min(1.0, float(value.value)))
+    except Exception:
+        return None
+
+
+def _write_display_brightness(value):
+    """Set main display brightness (0..1 float). True on success."""
+    spi = _load_brightness_spi()
+    if spi is None:
+        return False
+    core_graphics, display_services = spi
+    try:
+        display_id = core_graphics.CGMainDisplayID()
+        if not display_id:
+            return False
+        value = max(0.0, min(1.0, float(value)))
+        rc = display_services.DisplayServicesSetBrightness(
+            display_id, ctypes.c_float(value)
+        )
+        return rc == 0
+    except Exception:
+        return False
+
+
+def brightness_percent():
+    """Current brightness as an int 0..100, or None when unavailable."""
+    value = _read_display_brightness()
+    if value is None:
+        return None
+    return int(round(value * 100))
 
 
 _NOW_TTL = 5.0
@@ -5092,6 +5211,27 @@ class MacSideHandler(BaseHTTPRequestHandler):
             self._send_json(200, now_playing())
             return
 
+        if path == "/brightness":
+            if not self._require_auth():
+                return
+            percent = brightness_percent()
+            if percent is None:
+                self._send_json(
+                    200,
+                    {
+                        "ok": False,
+                        "brightness": None,
+                        "message": (
+                            "Brightness readback is not available on this Mac."
+                        ),
+                    },
+                )
+            else:
+                self._send_json(
+                    200, {"ok": True, "brightness": percent}
+                )
+            return
+
         if path == "/audio-outputs":
             if not self._require_auth():
                 return
@@ -5320,6 +5460,7 @@ class MacSideHandler(BaseHTTPRequestHandler):
         is_terminal_set = path == "/terminal/enable"
         is_terminal_save = path == "/terminal/save"
         is_layout = path == "/layout"
+        is_brightness = path == "/brightness"
         is_reset = path == "/reset"
         is_activity = path == "/activity/clear"
         is_clip = path in ("/clipboard", "/clipboard/delete")
@@ -5346,6 +5487,7 @@ class MacSideHandler(BaseHTTPRequestHandler):
             and not is_terminal_set
             and not is_terminal_save
             and not is_layout
+            and not is_brightness
             and not is_reset
             and not is_activity
             and not is_clip
@@ -5435,6 +5577,7 @@ class MacSideHandler(BaseHTTPRequestHandler):
                 or is_scene
                 or is_custom
                 or is_layout
+                or is_brightness
                 or is_file
                 or is_transfer
                 or is_clip
@@ -5610,6 +5753,10 @@ class MacSideHandler(BaseHTTPRequestHandler):
 
         if is_layout:
             self._handle_layout_post(raw)
+            return
+
+        if is_brightness:
+            self._handle_brightness_post(raw)
             return
 
         if is_shot:
@@ -6731,6 +6878,55 @@ class MacSideHandler(BaseHTTPRequestHandler):
         self._snapshot_backup()
         self._log("%s removed custom app %s" % (self._client_ip(), app_id))
         self._send_json(200, {"ok": True, "message": "Removed the app."})
+
+    def _handle_brightness_post(self, raw):
+        payload, error = self._parse_json_object(raw)
+        if error:
+            self._send_json(400, {"ok": False, "message": error})
+            return
+        percent = payload.get("percent")
+        if isinstance(percent, bool) or not isinstance(percent, int):
+            self._send_json(
+                400,
+                {
+                    "ok": False,
+                    "message": '"percent" must be an integer from 0 to 100.',
+                },
+            )
+            return
+        if percent < 0 or percent > 100:
+            self._send_json(
+                400,
+                {
+                    "ok": False,
+                    "message": '"percent" must be an integer from 0 to 100.',
+                },
+            )
+            return
+        if not _write_display_brightness(percent / 100.0):
+            self._send_json(
+                200,
+                {
+                    "ok": False,
+                    "brightness": None,
+                    "message": (
+                        "Could not set brightness directly on this Mac."
+                    ),
+                },
+            )
+            return
+        after = brightness_percent()
+        self._log(
+            "%s set brightness to %d%%" % (self._client_ip(), percent)
+        )
+        self._send_json(
+            200,
+            {
+                "ok": True,
+                "brightness": after if after is not None else percent,
+                "message": "Brightness set.",
+            },
+        )
 
     def _handle_layout_post(self, raw):
         payload, error = self._parse_json_object(raw)

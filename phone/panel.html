@@ -104,10 +104,7 @@
 					class="status-strip"
 					aria-label="Mac status"
 				>
-					<span
-						id="chipReach"
-						class="status-chip"
-					>
+					<button type="button" data-chip="reach" id="chipReach" class="status-chip">
 						<span
 							class="chip-icon"
 							aria-hidden="true"
@@ -115,11 +112,8 @@
 							&#9679;
 						</span>
 						<span id="reachText">Mac &mdash;</span>
-					</span>
-					<span
-						id="chipVol"
-						class="status-chip"
-					>
+					</button>
+					<button type="button" data-chip="vol" id="chipVol" class="status-chip">
 						<span
 							class="chip-icon"
 							aria-hidden="true"
@@ -127,11 +121,8 @@
 							&#128266;
 						</span>
 						<span id="volText">Vol &mdash;</span>
-					</span>
-					<span
-						id="chipBattery"
-						class="status-chip"
-					>
+					</button>
+					<button type="button" data-chip="battery" id="chipBattery" class="status-chip">
 						<span
 							class="chip-icon"
 							aria-hidden="true"
@@ -139,12 +130,8 @@
 							&#128267;
 						</span>
 						<span id="batteryText">Battery &mdash;</span>
-					</span>
-					<span
-						id="chipNow"
-						class="status-chip"
-						hidden
-					>
+					</button>
+					<button type="button" data-chip="now" id="chipNow" class="status-chip" hidden>
 						<span
 							class="chip-icon"
 							aria-hidden="true"
@@ -152,12 +139,8 @@
 							&#127925;
 						</span>
 						<span id="nowText">Nothing playing</span>
-					</span>
-					<span
-						id="chipOutput"
-						class="status-chip"
-						hidden
-					>
+					</button>
+					<button type="button" data-chip="output" id="chipOutput" class="status-chip" hidden>
 						<span
 							class="chip-icon"
 							aria-hidden="true"
@@ -165,12 +148,8 @@
 							&#127911;
 						</span>
 						<span id="outputText">Output &mdash;</span>
-					</span>
-					<span
-						id="chipAccess"
-						class="status-chip"
-						hidden
-					>
+					</button>
+					<button type="button" data-chip="access" id="chipAccess" class="status-chip" hidden>
 						<span
 							class="chip-icon"
 							aria-hidden="true"
@@ -178,12 +157,8 @@
 							&#128737;
 						</span>
 						<span id="accessText">Access &mdash;</span>
-					</span>
-					<span
-						id="chipTerminal"
-						class="status-chip"
-						hidden
-					>
+					</button>
+					<button type="button" data-chip="terminal" id="chipTerminal" class="status-chip" hidden>
 						<span
 							class="chip-icon"
 							aria-hidden="true"
@@ -191,12 +166,8 @@
 							&gt;_
 						</span>
 						<span id="terminalText">Terminal &mdash;</span>
-					</span>
-					<span
-						id="chipTransfer"
-						class="status-chip"
-						hidden
-					>
+					</button>
+					<button type="button" data-chip="transfer" id="chipTransfer" class="status-chip" hidden>
 						<span
 							class="chip-icon"
 							aria-hidden="true"
@@ -204,7 +175,21 @@
 							&#11015;
 						</span>
 						<span id="transferText">No file waiting</span>
-					</span>
+					</button>
+					<button
+						type="button"
+						data-chip="sys"
+						id="chipSys"
+						class="status-chip"
+						hidden
+					>
+						<span
+							class="chip-icon"
+							aria-hidden="true"
+							>&#128421;</span
+						>
+						<span id="sysText">Sys &mdash;</span>
+					</button>
 				</div>
 			</div>
 			<div class="deck-stage">
@@ -1016,7 +1001,8 @@
 					id="layoutMsg"
 					class="apps-msg"
 				>
-					Use the arrows to reorder. Pin puts a button in
+					Hold a button, then drag to move it &mdash; or use
+					the arrows to reorder. Pin puts a button in
 					Pinned on Home; Hide removes it everywhere.
 				</p>
 				<div
@@ -1091,6 +1077,14 @@
 					>
 						Compact density
 					</button>
+					<button
+						id="viewDescriptions"
+						class="btn ghost"
+						type="button"
+						aria-pressed="true"
+					>
+						Show descriptions
+					</button>
 				</div>
 				<h3>Button groups</h3>
 				<div
@@ -1160,8 +1154,7 @@
 			>
 				<h2 id="brightnessTitle">Brightness</h2>
 				<p class="apps-msg">
-					Pick a preset, or drag the slider. This sends the
-					brightness keys, so it steps like F14/F15.
+					Pick a preset, or drag the slider. Applies live.
 				</p>
 				<div class="brightness-presets">
 					<button
@@ -1228,6 +1221,170 @@
 		</div>
 
 		<div
+			id="volumeModal"
+			class="modal"
+			hidden
+		>
+			<div
+				class="sheet"
+				role="dialog"
+				aria-modal="true"
+				aria-labelledby="volumeTitle"
+			>
+				<h2 id="volumeTitle">Volume</h2>
+				<p class="apps-msg">
+					Pick a preset, or drag the slider. Applies live.
+				</p>
+				<div class="volume-presets">
+					<button
+						type="button"
+						class="btn ghost volume-preset"
+						data-volume="0"
+					>
+						0%
+					</button>
+					<button
+						type="button"
+						class="btn ghost volume-preset"
+						data-volume="25"
+					>
+						25%
+					</button>
+					<button
+						type="button"
+						class="btn ghost volume-preset"
+						data-volume="50"
+					>
+						50%
+					</button>
+					<button
+						type="button"
+						class="btn ghost volume-preset"
+						data-volume="75"
+					>
+						75%
+					</button>
+					<button
+						type="button"
+						class="btn ghost volume-preset"
+						data-volume="100"
+					>
+						100%
+					</button>
+				</div>
+				<input
+					id="volumeRange"
+					class="volume-range"
+					type="range"
+					min="0"
+					max="100"
+					step="1"
+					value="50"
+					aria-label="Volume percent"
+				/>
+				<output
+					id="volumeValue"
+					class="volume-value"
+					>50%</output
+				>
+				<button
+					id="volumeMute"
+					class="btn ghost volume-mute"
+					type="button"
+				>
+					Mute
+				</button>
+				<div class="sheet-actions">
+					<button
+						id="volumeClose"
+						class="btn primary"
+						type="button"
+					>
+						Done
+					</button>
+				</div>
+			</div>
+		</div>
+
+		<div
+			id="batteryModal"
+			class="modal"
+			hidden
+		>
+			<div
+				class="sheet"
+				role="dialog"
+				aria-modal="true"
+				aria-labelledby="batteryTitle"
+			>
+				<h2 id="batteryTitle">Battery</h2>
+				<div id="batteryBig" class="battery-big">&mdash;</div>
+				<p id="batteryState" class="battery-line">&mdash;</p>
+				<p id="batteryTime" class="battery-line">&mdash;</p>
+				<p id="batterySource" class="battery-line">&mdash;</p>
+				<div class="sheet-actions">
+					<button
+						id="batteryClose"
+						class="btn primary"
+						type="button"
+					>
+						Done
+					</button>
+				</div>
+			</div>
+		</div>
+
+		<div
+			id="sysModal"
+			class="modal"
+			hidden
+		>
+			<div
+				class="sheet"
+				role="dialog"
+				aria-modal="true"
+				aria-labelledby="sysTitle"
+			>
+				<h2 id="sysTitle">System</h2>
+				<div id="sysDetails"></div>
+				<div class="sheet-actions">
+					<button
+						id="sysClose"
+						class="btn primary"
+						type="button"
+					>
+						Done
+					</button>
+				</div>
+			</div>
+		</div>
+
+		<div
+			id="chipInfoModal"
+			class="modal"
+			hidden
+		>
+			<div
+				class="sheet"
+				role="dialog"
+				aria-modal="true"
+				aria-labelledby="chipInfoTitle"
+			>
+				<h2 id="chipInfoTitle">Status</h2>
+				<div id="chipInfoLines"></div>
+				<div class="sheet-actions">
+					<button
+						id="chipInfoClose"
+						class="btn primary"
+						type="button"
+					>
+						Done
+					</button>
+				</div>
+			</div>
+		</div>
+
+		<div
 			id="playerModal"
 			class="modal"
 			hidden
@@ -1239,19 +1396,33 @@
 				aria-labelledby="playerTitle"
 			>
 				<h2 id="playerTitle">Playback</h2>
-				<p id="playerTrack" class="apps-msg"></p>
 				<div
 					id="playerList"
-					class="menu-list"
+					class="player-controls"
 				></div>
-				<div class="sheet-actions">
-					<button
-						id="playerClose"
-						class="btn primary"
-						type="button"
+				<div
+					id="playerVolumeRow"
+					class="player-volume"
+				>
+					<span
+						class="player-volume-icon"
+						aria-hidden="true"
+						>&#128266;</span
 					>
-						Done
-					</button>
+					<input
+						id="playerVolume"
+						type="range"
+						min="0"
+						max="100"
+						step="1"
+						value="50"
+						aria-label="Volume percent"
+					/>
+					<output
+						id="playerVolumeValue"
+						class="player-volume-value"
+						>50%</output
+					>
 				</div>
 			</div>
 		</div>

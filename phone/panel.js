@@ -18,6 +18,7 @@
 		minimal: false,
 		quick: true,
 		status: true,
+		descriptions: true,
 		hiddenGroups: []
 	};
 	var CHIPS_KEY = "macside.chips";
@@ -33,7 +34,8 @@
 		{ id: "output", label: "Audio output", detail: "Current output device" },
 		{ id: "access", label: "My access", detail: "Master / Trusted / Spectate" },
 		{ id: "terminal", label: "Terminal", detail: "Run in Terminal on/off" },
-		{ id: "transfer", label: "File from Mac", detail: "Waiting file name" }
+		{ id: "transfer", label: "File from Mac", detail: "Waiting file name" },
+		{ id: "sys", label: "System", detail: "CPU, RAM and temperatures" }
 	];
 	var CHIP_DOM = {
 		reach: "chipReach",
@@ -43,8 +45,18 @@
 		output: "chipOutput",
 		access: "chipAccess",
 		terminal: "chipTerminal",
-		transfer: "chipTransfer"
+		transfer: "chipTransfer",
+		sys: "chipSys"
 	};
+	// Metrics for the combined System chip, in fixed display order.
+	// All on by default; the owner narrows the subset per phone.
+	var DEFAULT_SYS_METRICS = ["cpu", "ram", "cpuTemp", "gpuTemp"];
+	var SYS_METRIC_CATALOG = [
+		{ id: "cpu", label: "CPU %" },
+		{ id: "ram", label: "RAM %" },
+		{ id: "cpuTemp", label: "CPU temp" },
+		{ id: "gpuTemp", label: "GPU temp" }
+	];
 	var THEMES = [
 		"standard",
 		"oled",
@@ -234,9 +246,11 @@
 			minimal: false,
 			quick: true,
 			status: true,
+			descriptions: true,
 			hiddenGroups: []
 		},
 		chips: DEFAULT_CHIPS.slice(),
+		sysMetrics: DEFAULT_SYS_METRICS.slice(),
 		density: "comfortable",
 		brightnessLevel: 50,
 		brightnessSteps: null,
@@ -411,6 +425,13 @@
 	// Arrange/search-excluded layouts only via that sheet.
 	function isBrightnessStep(name) {
 		return name === "brightness_up" || name === "brightness_down";
+	}
+
+	// volume_set is replaced in the grid/search by one plain Volume
+	// tile opening the dedicated Volume sheet (like the brightness
+	// steps); the generic range-dialog path stays for other entries.
+	function isVolumeSet(name) {
+		return name === "volume_set";
 	}
 
 	function toggleShowAll() {
@@ -682,21 +703,195 @@
 		}
 	}
 
-	// Brightness sheet: presets + slider. There is no set-level command
-	// on the Mac side; the up/down actions send the macOS brightness
-	// keys (one step per press, saturating at both ends). The phone
-	// tracks the assumed step level, so after a one-time calibrate at
-	// minimum it only presses the difference to the target.
+	// Brightness sheet: presets + slider backed by the server's direct
+	// read/set API (DisplayServices SPI). The slider seeds from the
+	// Mac's real brightness, applies live (debounced), and polls while
+	// open so Mac keyboard changes show up. Only when the API is
+	// unavailable does it fall back to the legacy key-step method
+	// (brightness_up/down actions), seeded from the last readback.
 	var brightnessBusy = false;
+	var brightnessApiAvailable = null;
+	var brightnessPollTimer = null;
+	var brightnessSliderActive = false;
+	var brightnessSendTimer = null;
+	var brightnessPending = null;
+	var brightnessInFlight = false;
+	var brightnessLastSent = null;
+	var brightnessExternalDrift = false;
+
+	function clampPercent(value) {
+		var percent = parseInt(value, 10) || 0;
+		return Math.max(0, Math.min(100, percent));
+	}
+
+	async function fetchBrightness() {
+		try {
+			var data = await api("/brightness");
+			if (data && typeof data.brightness === "number") {
+				brightnessApiAvailable = true;
+				return clampPercent(Math.round(data.brightness));
+			}
+			brightnessApiAvailable = false;
+			return null;
+		} catch (err) {
+			brightnessApiAvailable = false;
+			return null;
+		}
+	}
+
+	function applyBrightnessReadback(percent) {
+		state.brightnessLevel = percent;
+		state.brightnessSteps = Math.round((percent / 100) * 16);
+		if (!brightnessSliderActive && brightnessPending === null) {
+			els.brightnessRange.value = String(percent);
+			els.brightnessValue.textContent = percent + "%";
+		}
+	}
+
+	function stopBrightnessPoll() {
+		if (brightnessPollTimer) {
+			clearInterval(brightnessPollTimer);
+			brightnessPollTimer = null;
+		}
+	}
+
+	function startBrightnessPoll() {
+		stopBrightnessPoll();
+		brightnessPollTimer = setInterval(function () {
+			if (els.brightnessModal.hidden) {
+				stopBrightnessPoll();
+				return;
+			}
+			fetchBrightness().then(function (percent) {
+				if (percent === null || els.brightnessModal.hidden) {
+					return;
+				}
+				if (brightnessSliderActive) {
+					// Do not fight the thumb, but remember the
+					// Mac moved externally so the release send
+					// still lands the slider's value.
+					if (
+						percent !==
+						clampPercent(els.brightnessRange.value)
+					) {
+						brightnessExternalDrift = true;
+					}
+					return;
+				}
+				applyBrightnessReadback(percent);
+				brightnessLastSent = percent;
+				brightnessExternalDrift = false;
+			});
+		}, 2000);
+	}
 
 	function openBrightness() {
 		els.brightnessRange.value = String(state.brightnessLevel);
 		els.brightnessValue.textContent = state.brightnessLevel + "%";
 		els.brightnessModal.hidden = false;
+		brightnessLastSent = null;
+		fetchBrightness().then(function (percent) {
+			if (percent !== null && !els.brightnessModal.hidden) {
+				applyBrightnessReadback(percent);
+				brightnessLastSent = percent;
+			}
+		});
+		startBrightnessPoll();
 	}
 
 	function closeBrightness() {
+		stopBrightnessPoll();
+		brightnessSliderActive = false;
 		els.brightnessModal.hidden = true;
+		flushBrightness();
+	}
+
+	async function directSetBrightness(percent) {
+		try {
+			var data = await api("/brightness", {
+				method: "POST",
+				body: JSON.stringify({ percent: percent })
+			});
+			if (data && data.ok) {
+				brightnessApiAvailable = true;
+				state.brightnessLevel =
+					typeof data.brightness === "number"
+						? clampPercent(Math.round(data.brightness))
+						: percent;
+				state.brightnessSteps = Math.round(
+					(state.brightnessLevel / 100) * 16
+				);
+				return true;
+			}
+			brightnessApiAvailable = false;
+			return false;
+		} catch (err) {
+			brightnessApiAvailable = false;
+			return false;
+		}
+	}
+
+	function pumpBrightness() {
+		if (brightnessInFlight || brightnessPending === null) {
+			return;
+		}
+		if (isSpectate()) {
+			brightnessPending = null;
+			return;
+		}
+		var percent = brightnessPending;
+		brightnessPending = null;
+		if (
+			percent === brightnessLastSent &&
+			!brightnessExternalDrift
+		) {
+			return;
+		}
+		brightnessExternalDrift = false;
+		if (brightnessSendTimer) {
+			clearTimeout(brightnessSendTimer);
+			brightnessSendTimer = null;
+		}
+		brightnessInFlight = true;
+		brightnessLastSent = percent;
+		if (brightnessApiAvailable === false) {
+			// Known-unavailable API: skip the direct attempt and
+			// go straight to the key-step fallback.
+			fallbackSetBrightness(percent).then(function () {
+				brightnessInFlight = false;
+				pumpBrightness();
+			});
+			return;
+		}
+		directSetBrightness(percent).then(function (ok) {
+			brightnessInFlight = false;
+			if (!ok) {
+				brightnessLastSent = null;
+				// Direct set failed once for this request: fall
+				// back to the key-step delta for it, seeded from
+				// the last tracked level, then pump any newer
+				// pending value.
+				fallbackSetBrightness(percent).then(pumpBrightness);
+				return;
+			}
+			pumpBrightness();
+		});
+	}
+
+	function queueBrightness(percent) {
+		brightnessPending = percent;
+		if (brightnessSendTimer) {
+			clearTimeout(brightnessSendTimer);
+		}
+		brightnessSendTimer = setTimeout(pumpBrightness, 200);
+	}
+
+	function flushBrightness() {
+		if (brightnessSendTimer) {
+			clearTimeout(brightnessSendTimer);
+			brightnessSendTimer = null;
+		}
+		pumpBrightness();
 	}
 
 	async function pressBrightnessKey(name) {
@@ -712,7 +907,27 @@
 		});
 	}
 
-	async function setBrightness(percent) {
+	function setBrightness(percent) {
+		percent = clampPercent(percent);
+		state.brightnessLevel = percent;
+		els.brightnessRange.value = String(percent);
+		els.brightnessValue.textContent = percent + "%";
+		if (blockedBySpectate()) {
+			return;
+		}
+		if (brightnessApiAvailable === false) {
+			fallbackSetBrightness(percent);
+			return;
+		}
+		brightnessPending = percent;
+		flushBrightness();
+	}
+
+	// Legacy key-step path, used only when the direct API is
+	// unavailable (or a direct set just failed). Seeded from the last
+	// readback via state.brightnessSteps; the 20x-down calibration
+	// dive only happens here, never when the API works.
+	async function fallbackSetBrightness(percent) {
 		if (blockedBySpectate()) {
 			return;
 		}
@@ -890,6 +1105,7 @@
 			minimal: false,
 			quick: true,
 			status: true,
+			descriptions: true,
 			hiddenGroups: DEFAULT_VIEW.hiddenGroups.slice()
 		};
 		try {
@@ -900,6 +1116,7 @@
 				view.minimal = !!raw.minimal;
 				view.quick = raw.quick !== false;
 				view.status = raw.status !== false;
+				view.descriptions = raw.descriptions !== false;
 				if (Array.isArray(raw.hiddenGroups)) {
 					view.hiddenGroups = raw.hiddenGroups
 						.map(function (group) {
@@ -919,8 +1136,10 @@
 	}
 
 	// Status chips are a phone-local choice, like the view settings:
-	// which premade chips show in the strip. Stored as a plain list
-	// of chip ids under CHIPS_KEY.
+	// which premade chips show in the strip, plus the System chip's
+	// metric subset. Stored under CHIPS_KEY as {chips, sysMetrics};
+	// the legacy plain chip-id array still loads (metrics default
+	// to all on).
 	function loadChips() {
 		try {
 			var raw = localStorage.getItem(CHIPS_KEY);
@@ -928,10 +1147,31 @@
 				return DEFAULT_CHIPS.slice();
 			}
 			var parsed = JSON.parse(raw);
-			if (!Array.isArray(parsed)) {
+			var ids = null;
+			if (Array.isArray(parsed)) {
+				ids = parsed;
+			} else if (
+				parsed &&
+				typeof parsed === "object" &&
+				Array.isArray(parsed.chips)
+			) {
+				ids = parsed.chips;
+				if (Array.isArray(parsed.sysMetrics)) {
+					state.sysMetrics = parsed.sysMetrics.filter(
+						function (id) {
+							return SYS_METRIC_CATALOG.some(
+								function (metric) {
+									return metric.id === id;
+								}
+							);
+						}
+					);
+				}
+			}
+			if (!ids) {
 				return DEFAULT_CHIPS.slice();
 			}
-			return parsed.filter(function (id) {
+			return ids.filter(function (id) {
 				return CHIP_CATALOG.some(function (chip) {
 					return chip.id === id;
 				});
@@ -943,8 +1183,30 @@
 
 	function saveChips() {
 		try {
-			localStorage.setItem(CHIPS_KEY, JSON.stringify(state.chips));
+			localStorage.setItem(
+				CHIPS_KEY,
+				JSON.stringify({
+					chips: state.chips,
+					sysMetrics: state.sysMetrics
+				})
+			);
 		} catch (err) {}
+	}
+
+	function sysMetricEnabled(id) {
+		return state.sysMetrics.indexOf(id) >= 0;
+	}
+
+	function toggleSysMetric(id) {
+		var index = state.sysMetrics.indexOf(id);
+		if (index >= 0) {
+			state.sysMetrics.splice(index, 1);
+		} else {
+			state.sysMetrics.push(id);
+		}
+		saveChips();
+		updateSysChip();
+		renderChips();
 	}
 
 	function chipEnabled(id) {
@@ -958,6 +1220,360 @@
 				el.hidden = !chipEnabled(chip.id);
 			}
 		});
+		if (chipEnabled("sys")) {
+			startSysPolling();
+		} else {
+			stopSysPolling();
+		}
+	}
+
+	// /system-info polling for the System chip (and its sheet). Runs
+	// only while the chip is enabled and the app is visible; the
+	// Stats/System page has its own separate timer.
+	var sysPollTimer = null;
+	var sysPollBusy = false;
+
+	function stopSysPolling() {
+		if (sysPollTimer) {
+			clearInterval(sysPollTimer);
+			sysPollTimer = null;
+		}
+	}
+
+	function startSysPolling() {
+		if (sysPollTimer) {
+			return;
+		}
+		pollSysInfo();
+		sysPollTimer = setInterval(pollSysInfo, 5000);
+	}
+
+	async function pollSysInfo() {
+		if (
+			sysPollBusy ||
+			!state.token ||
+			els.app.hidden ||
+			document.visibilityState === "hidden" ||
+			!chipEnabled("sys")
+		) {
+			return;
+		}
+		sysPollBusy = true;
+		try {
+			var info = await api("/system-info");
+			state.systemInfo = info;
+			updateSysChip();
+			refreshSysSheet();
+		} catch (err) {
+			// Keep the last good chip text; the strip already
+			// shows connection problems via the status poll.
+		} finally {
+			sysPollBusy = false;
+		}
+	}
+
+	function updateSysChip() {
+		if (!els.chipSys) {
+			return;
+		}
+		var info = state.systemInfo || {};
+		var parts = [];
+		if (
+			sysMetricEnabled("cpu") &&
+			typeof info.cpu_percent === "number"
+		) {
+			parts.push(info.cpu_percent + "%");
+		}
+		if (
+			sysMetricEnabled("ram") &&
+			typeof info.memory_percent === "number"
+		) {
+			parts.push(info.memory_percent + "%");
+		}
+		if (
+			sysMetricEnabled("cpuTemp") &&
+			typeof info.cpu_temp_c === "number"
+		) {
+			parts.push(Math.round(info.cpu_temp_c) + "\u00b0");
+		}
+		if (
+			sysMetricEnabled("gpuTemp") &&
+			typeof info.gpu_temp_c === "number"
+		) {
+			parts.push(Math.round(info.gpu_temp_c) + "\u00b0");
+		}
+		setStatusChip(
+			els.chipSys,
+			els.sysText,
+			parts.length ? parts.join(" \u00b7 ") : "Sys --"
+		);
+	}
+
+	// Battery sheet: big %, state, time remaining, power source.
+	// Desktop machines (no battery) show the No-battery state.
+	function formatBatteryTime(seconds, toFull) {
+		var totalMins = Math.round(seconds / 60);
+		var hours = Math.floor(totalMins / 60);
+		return (
+			"~" +
+			hours +
+			" h " +
+			(totalMins % 60) +
+			" min to " +
+			(toFull ? "full" : "empty")
+		);
+	}
+
+	function refreshBatterySheet() {
+		if (!els.batteryModal || els.batteryModal.hidden) {
+			return;
+		}
+		var status = state.status || {};
+		var percent =
+			typeof status.battery === "number" ? status.battery : null;
+		var source = status.battery_source || null;
+		els.batteryBig.textContent =
+			percent === null ? "\u2014" : percent + "%";
+		var stateWord;
+		if (percent === null) {
+			stateWord = "No battery";
+		} else if (source === "ac") {
+			stateWord = percent >= 100 ? "Charged" : "Charging";
+		} else if (source === "battery") {
+			stateWord = "Discharging";
+		} else if (percent >= 100) {
+			stateWord = "Charged";
+		} else {
+			stateWord = status.charging ? "Charging" : "Discharging";
+		}
+		els.batteryState.textContent = stateWord;
+		if (percent === null) {
+			els.batteryTime.textContent = "\u2014";
+		} else if (typeof status.battery_seconds === "number") {
+			els.batteryTime.textContent = formatBatteryTime(
+				status.battery_seconds,
+				source === "ac" || status.charging === true
+			);
+		} else {
+			els.batteryTime.textContent = "Calculating\u2026";
+		}
+		els.batterySource.textContent =
+			source === "ac"
+				? "Plugged in (AC)"
+				: source === "battery"
+					? "On battery"
+					: "\u2014";
+	}
+
+	function openBattery() {
+		els.batteryModal.hidden = false;
+		refreshBatterySheet();
+	}
+
+	function closeBattery() {
+		els.batteryModal.hidden = true;
+	}
+
+	// System sheet: the Stats page numbers as a compact detail list.
+	function sysTempText(value) {
+		return typeof value === "number"
+			? Math.round(value) + "\u00b0C"
+			: "\u2014";
+	}
+
+	function sysBytes(value) {
+		return typeof value === "number" ? fmtBytes(value) : "\u2014";
+	}
+
+	function refreshSysSheet() {
+		if (!els.sysModal || els.sysModal.hidden) {
+			return;
+		}
+		clear(els.sysDetails);
+		var info = state.systemInfo;
+		if (!info) {
+			els.sysDetails.appendChild(infoRow("System", "Loading\u2026"));
+			return;
+		}
+		var cpuParts = [];
+		if (typeof info.cpu_percent === "number") {
+			cpuParts.push(info.cpu_percent + "%");
+		}
+		if (typeof info.cpu_cores === "number") {
+			cpuParts.push(info.cpu_cores + " cores");
+		}
+		if (Array.isArray(info.cpu_load) && info.cpu_load.length) {
+			cpuParts.push("load " + info.cpu_load.join(" / "));
+		}
+		els.sysDetails.appendChild(
+			infoRow("CPU", cpuParts.join(" \u00b7 ") || "\u2014")
+		);
+		els.sysDetails.appendChild(
+			infoRow("CPU temp", sysTempText(info.cpu_temp_c))
+		);
+		els.sysDetails.appendChild(
+			infoRow("GPU temp", sysTempText(info.gpu_temp_c))
+		);
+		els.sysDetails.appendChild(
+			infoRow(
+				"Fans",
+				Array.isArray(info.fans_rpm) && info.fans_rpm.length
+					? info.fans_rpm
+							.map(function (rpm) {
+								return Math.round(rpm);
+							})
+							.join(" \u00b7 ") + " RPM"
+					: "\u2014"
+			)
+		);
+		var memoryParts = [];
+		if (typeof info.memory_percent === "number") {
+			memoryParts.push(info.memory_percent + "%");
+		}
+		if (typeof info.memory_used === "number") {
+			memoryParts.push(
+				sysBytes(info.memory_used) +
+					" of " +
+					sysBytes(info.memory_total)
+			);
+		}
+		els.sysDetails.appendChild(
+			infoRow("Memory", memoryParts.join(" \u00b7 ") || "\u2014")
+		);
+		els.sysDetails.appendChild(
+			infoRow("Free memory", sysBytes(info.memory_free))
+		);
+		els.sysDetails.appendChild(
+			infoRow("Wired memory", sysBytes(info.memory_wired))
+		);
+		els.sysDetails.appendChild(
+			infoRow(
+				"Compressed memory",
+				sysBytes(info.memory_compressed)
+			)
+		);
+		els.sysDetails.appendChild(
+			infoRow(
+				"Swap",
+				typeof info.memory_swap_total === "number"
+					? sysBytes(info.memory_swap_used || 0) +
+						" of " +
+						sysBytes(info.memory_swap_total)
+					: "\u2014"
+			)
+		);
+		var diskParts = [];
+		if (typeof info.disk_percent === "number") {
+			diskParts.push(info.disk_percent + "%");
+		}
+		if (typeof info.disk_free === "number") {
+			diskParts.push(sysBytes(info.disk_free) + " free");
+		}
+		els.sysDetails.appendChild(
+			infoRow("Disk", diskParts.join(" \u00b7 ") || "\u2014")
+		);
+		els.sysDetails.appendChild(
+			infoRow(
+				"Uptime",
+				typeof info.uptime_seconds === "number"
+					? fmtUptime(info.uptime_seconds)
+					: "\u2014"
+			)
+		);
+		els.sysDetails.appendChild(
+			infoRow("Computer", info.computer || "\u2014")
+		);
+		els.sysDetails.appendChild(
+			infoRow("macOS", info.macos || "\u2014")
+		);
+	}
+
+	function openSysSheet() {
+		els.sysModal.hidden = false;
+		refreshSysSheet();
+		pollSysInfo();
+	}
+
+	function closeSysSheet() {
+		els.sysModal.hidden = true;
+	}
+
+	// Shared info sheet for the remaining chips: what the chip shows,
+	// its current text, and the relevant live detail.
+	function openChipInfo(id) {
+		var chip = null;
+		CHIP_CATALOG.forEach(function (entry) {
+			if (entry.id === id) {
+				chip = entry;
+			}
+		});
+		els.chipInfoTitle.textContent = chip ? chip.label : "Status";
+		clear(els.chipInfoLines);
+		if (chip) {
+			els.chipInfoLines.appendChild(infoRow("Shows", chip.detail));
+		}
+		var textEls = {
+			reach: els.reachText,
+			vol: els.volText,
+			battery: els.batteryText,
+			now: els.nowText,
+			output: els.outputText,
+			access: els.accessText,
+			terminal: els.terminalText,
+			transfer: els.transferText,
+			sys: els.sysText
+		};
+		var live = textEls[id] ? textEls[id].textContent : "";
+		els.chipInfoLines.appendChild(infoRow("Now", live || "\u2014"));
+		var status = state.status || {};
+		if (id === "reach") {
+			els.chipInfoLines.appendChild(
+				infoRow(
+					"Detail",
+					status.locked === true
+						? "Locked"
+						: status.locked === false
+							? "Unlocked"
+							: "Unknown"
+				)
+			);
+		} else if (id === "access") {
+			var role = state.deviceStatus || state.role;
+			els.chipInfoLines.appendChild(
+				infoRow(
+					"Your access",
+					role === "admin"
+						? "Master (admin)"
+						: role === "spectate"
+							? "Spectate (view-only)"
+							: role
+								? "Trusted device"
+								: "\u2014"
+				)
+			);
+		} else if (id === "terminal") {
+			els.chipInfoLines.appendChild(
+				infoRow(
+					"Detail",
+					state.terminal
+						? "On (admin devices only)"
+						: "Off"
+				)
+			);
+		} else if (id === "transfer") {
+			var transfer = status.transfer;
+			els.chipInfoLines.appendChild(
+				infoRow(
+					"Waiting file",
+					transfer && transfer.name ? transfer.name : "None"
+				)
+			);
+		}
+		els.chipInfoModal.hidden = false;
+	}
+
+	function closeChipInfo() {
+		els.chipInfoModal.hidden = true;
 	}
 
 	function renderChips() {
@@ -981,6 +1597,36 @@
 				toggleChip(chip.id);
 			});
 			els.chipsList.appendChild(row);
+			if (chip.id === "sys" && on) {
+				SYS_METRIC_CATALOG.forEach(function (metric) {
+					var metricOn = sysMetricEnabled(metric.id);
+					var sub = makeNode(
+						"button",
+						"view-row chip-sub" + (metricOn ? " on" : ""),
+						""
+					);
+					sub.type = "button";
+					sub.setAttribute(
+						"aria-pressed",
+						metricOn ? "true" : "false"
+					);
+					sub.appendChild(makeNode("span", "view-dot", ""));
+					sub.appendChild(
+						makeNode("span", "view-name", metric.label)
+					);
+					sub.appendChild(
+						makeNode(
+							"span",
+							"view-state",
+							metricOn ? "Shown" : "Hidden"
+						)
+					);
+					sub.addEventListener("click", function () {
+						toggleSysMetric(metric.id);
+					});
+					els.chipsList.appendChild(sub);
+				});
+			}
 		});
 	}
 
@@ -1012,6 +1658,10 @@
 
 	function applyViewState() {
 		els.app.classList.toggle("minimal-view", state.view.minimal);
+		els.app.classList.toggle(
+			"no-descriptions",
+			state.view.descriptions === false
+		);
 		applyChips();
 		els.statusStrip.hidden =
 			!state.view.status || state.chips.length === 0;
@@ -1114,6 +1764,7 @@
 		setToggle(els.viewMinimal, state.view.minimal);
 		setToggle(els.viewQuick, state.view.quick);
 		setToggle(els.viewStatus, state.view.status);
+		setToggle(els.viewDescriptions, state.view.descriptions);
 		setToggle(els.viewDensity, state.density === "compact");
 		els.viewAll.disabled = state.view.hiddenGroups.length === 0;
 	}
@@ -1280,19 +1931,23 @@
 		}
 	}
 
+	// Media chip: only the first 6 characters of the track title (no
+	// artist, no ellipsis, no Paused prefix). Paused shows the same
+	// text with the warn kind; nothing playing shows "Idle". The full
+	// title/artist stays on the now-playing card.
 	function setNowChip() {
 		var now = state.nowPlaying;
 		var text;
+		var kind = "";
 		if (!now || !now.title) {
-			text = "Nothing playing";
-		} else if (now.playing) {
-			text = [now.title, now.artist]
-				.filter(Boolean)
-				.join(" · ");
+			text = "Idle";
 		} else {
-			text = "Paused · " + now.title;
+			text = Array.from(now.title).slice(0, 6).join("");
+			if (!now.playing) {
+				kind = "warn";
+			}
 		}
-		setStatusChip(els.chipNow, els.nowText, text);
+		setStatusChip(els.chipNow, els.nowText, text, kind);
 	}
 
 	async function pollStatus() {
@@ -1309,6 +1964,9 @@
 			var prevTransfer = state.status && state.status.transfer;
 			var prevToken = prevTransfer ? prevTransfer.token : "";
 			state.status = data;
+			refreshPlayerVolumeFromStatus();
+			refreshVolumeSheetFromStatus();
+			refreshBatterySheet();
 			handlePhonePing(data);
 			var nextTransfer = data && data.transfer;
 			var nextToken = nextTransfer ? nextTransfer.token : "";
@@ -1479,8 +2137,12 @@
 	document.addEventListener("visibilitychange", function () {
 		if (document.visibilityState === "hidden") {
 			stopStatusPolling();
+			stopSysPolling();
 		} else if (!els.app.hidden && state.token) {
 			startStatusPolling();
+			if (chipEnabled("sys")) {
+				startSysPolling();
+			}
 		}
 	});
 
@@ -1509,6 +2171,21 @@
 		terminalText: $("#terminalText"),
 		chipTransfer: $("#chipTransfer"),
 		transferText: $("#transferText"),
+		chipSys: $("#chipSys"),
+		sysText: $("#sysText"),
+		batteryModal: $("#batteryModal"),
+		batteryBig: $("#batteryBig"),
+		batteryState: $("#batteryState"),
+		batteryTime: $("#batteryTime"),
+		batterySource: $("#batterySource"),
+		batteryClose: $("#batteryClose"),
+		sysModal: $("#sysModal"),
+		sysDetails: $("#sysDetails"),
+		sysClose: $("#sysClose"),
+		chipInfoModal: $("#chipInfoModal"),
+		chipInfoTitle: $("#chipInfoTitle"),
+		chipInfoLines: $("#chipInfoLines"),
+		chipInfoClose: $("#chipInfoClose"),
 		filterInput: $("#filterInput"),
 		filterClear: $("#filterClear"),
 		filterCount: $("#filterCount"),
@@ -1539,16 +2216,23 @@
 		viewQuick: $("#viewQuick"),
 		viewStatus: $("#viewStatus"),
 		viewDensity: $("#viewDensity"),
+		viewDescriptions: $("#viewDescriptions"),
 		viewAll: $("#viewAll"),
 		viewClose: $("#viewClose"),
 		brightnessModal: $("#brightnessModal"),
 		brightnessRange: $("#brightnessRange"),
 		brightnessValue: $("#brightnessValue"),
 		brightnessClose: $("#brightnessClose"),
+		volumeModal: $("#volumeModal"),
+		volumeRange: $("#volumeRange"),
+		volumeValue: $("#volumeValue"),
+		volumeMute: $("#volumeMute"),
+		volumeClose: $("#volumeClose"),
 		playerModal: $("#playerModal"),
-		playerTrack: $("#playerTrack"),
 		playerList: $("#playerList"),
-		playerClose: $("#playerClose"),
+		playerVolumeRow: $("#playerVolumeRow"),
+		playerVolume: $("#playerVolume"),
+		playerVolumeValue: $("#playerVolumeValue"),
 		outputPickerModal: $("#outputPickerModal"),
 		outputPickerList: $("#outputPickerList"),
 		outputPickerClose: $("#outputPickerClose"),
@@ -3318,6 +4002,11 @@
 		}
 	}
 
+	// Set when a long-press drag ends: the click that follows the drop
+	// must not run the dragged (or any other) tile. Checked in the tile
+	// click path and by a one-shot capture suppressor (see drag code).
+	var dragSuppressClickUntil = 0;
+
 	function buildActionTile(action, useQuickLabel, showGroupTag) {
 		var button = document.createElement("button");
 		button.type = "button";
@@ -3362,6 +4051,9 @@
 		}
 		button.appendChild(makeInfoBadge(action));
 		button.addEventListener("click", function () {
+			if (Date.now() < dragSuppressClickUntil) {
+				return;
+			}
 			runAction(action, button);
 		});
 		return button;
@@ -3384,6 +4076,531 @@
 		return tile;
 	}
 
+	// ---- Long-press drag to reorder --------------------------------------
+	// Hold a real action tile ~450ms to arm it, then drag it within its
+	// own segment (same group + subgroup subsection, or the Pinned row
+	// on Home). Search results, Admin, plain tiles and spectate devices
+	// never arm. Movement before the timer fires cancels arming, so a
+	// tap still runs the action and a scroll still scrolls.
+	var DRAG_HOLD_MS = 450;
+	var DRAG_MOVE_TOLERANCE = 10;
+	var dragState = null;
+
+	function dragTileFromEvent(event) {
+		var target = event.target;
+		if (!target || !target.closest) {
+			return null;
+		}
+		if (target.closest(".tile-info")) {
+			return null;
+		}
+		return target.closest(".action[data-drag-kind]");
+	}
+
+	function dragSegmentTiles(tile) {
+		var kind = tile.getAttribute("data-drag-kind");
+		var group = tile.getAttribute("data-drag-group");
+		var sub = tile.getAttribute("data-drag-sub");
+		var nodes = els.grid.querySelectorAll(".action[data-drag-kind]");
+		var tiles = [];
+		for (var i = 0; i < nodes.length; i++) {
+			var node = nodes[i];
+			if (node.getAttribute("data-drag-kind") !== kind) {
+				continue;
+			}
+			if (
+				kind === "group" &&
+				(node.getAttribute("data-drag-group") !== group ||
+					node.getAttribute("data-drag-sub") !== sub)
+			) {
+				continue;
+			}
+			tiles.push(node);
+		}
+		return tiles;
+	}
+
+	function dragSnapshotRects(tiles) {
+		return tiles.map(function (tile) {
+			var rect = tile.getBoundingClientRect();
+			return {
+				tile: tile,
+				name: tile.getAttribute("data-action"),
+				rect: {
+					left: rect.left,
+					top: rect.top,
+					right: rect.right,
+					bottom: rect.bottom,
+					width: rect.width,
+					height: rect.height
+				}
+			};
+		});
+	}
+
+	function suppressDragClick() {
+		dragSuppressClickUntil = Date.now() + 700;
+		var timer = setTimeout(function () {
+			document.removeEventListener("click", handler, true);
+		}, 700);
+		function handler(event) {
+			event.stopPropagation();
+			event.preventDefault();
+			clearTimeout(timer);
+			document.removeEventListener("click", handler, true);
+		}
+		document.addEventListener("click", handler, true);
+	}
+
+	function dragCleanupDom(current) {
+		if (current.timer) {
+			clearTimeout(current.timer);
+			current.timer = null;
+		}
+		if (
+			current.placeholder &&
+			current.placeholder.parentNode
+		) {
+			current.placeholder.parentNode.removeChild(
+				current.placeholder
+			);
+		}
+		els.grid.classList.remove("drag-active");
+		if (current.tile) {
+			current.tile.classList.remove("dragging-tile");
+			try {
+				if (
+					current.tile.hasPointerCapture &&
+					current.tile.hasPointerCapture(current.pointerId)
+				) {
+					current.tile.releasePointerCapture(
+						current.pointerId
+					);
+				}
+			} catch (err) {}
+			if (current.tile.parentNode === document.body) {
+				document.body.removeChild(current.tile);
+			}
+		}
+	}
+
+	function cancelPendingDrag() {
+		if (!dragState) {
+			return;
+		}
+		if (dragState.timer) {
+			clearTimeout(dragState.timer);
+		}
+		dragState = null;
+	}
+
+	function cancelArmedDrag() {
+		var current = dragState;
+		if (!current) {
+			return;
+		}
+		dragState = null;
+		dragCleanupDom(current);
+		suppressDragClick();
+		renderGrid();
+	}
+
+	function dragPositionPlaceholder(current) {
+		var placeholder = current.placeholder;
+		if (!placeholder) {
+			return;
+		}
+		if (!current.valid) {
+			if (placeholder.parentNode) {
+				placeholder.parentNode.removeChild(placeholder);
+			}
+			return;
+		}
+		var siblings = current.tiles.filter(function (tile) {
+			return tile !== current.tile;
+		});
+		if (current.insertIndex >= siblings.length) {
+			var last = siblings[siblings.length - 1];
+			if (last) {
+				els.grid.insertBefore(placeholder, last.nextSibling);
+			} else {
+				els.grid.appendChild(placeholder);
+			}
+		} else {
+			els.grid.insertBefore(
+				placeholder,
+				siblings[current.insertIndex]
+			);
+		}
+	}
+
+	function dragInsertionIndex(current, x, y) {
+		var snaps = current.snapshot.filter(function (entry) {
+			return entry.tile !== current.tile;
+		});
+		for (var i = 0; i < snaps.length; i++) {
+			var rect = snaps[i].rect;
+			if (y < rect.top) {
+				return i;
+			}
+			if (y <= rect.bottom && x < rect.left + rect.width / 2) {
+				return i;
+			}
+		}
+		return snaps.length;
+	}
+
+	function dragPointerValid(current, x, y) {
+		var pad = 48;
+		var bounds = current.bounds;
+		return (
+			x >= bounds.left - pad &&
+			x <= bounds.right + pad &&
+			y >= bounds.top - pad &&
+			y <= bounds.bottom + pad
+		);
+	}
+
+	function dragRefreshInsertion(current, x, y) {
+		current.valid = dragPointerValid(current, x, y);
+		if (current.valid) {
+			current.insertIndex = dragInsertionIndex(current, x, y);
+		}
+		dragPositionPlaceholder(current);
+	}
+
+	function dragAutoScroll(current, event) {
+		var scroller = document.querySelector("main");
+		if (!scroller) {
+			return;
+		}
+		var edge = 60;
+		var delta;
+		if (event.clientY < edge) {
+			delta = -18;
+		} else if (event.clientY > window.innerHeight - edge) {
+			delta = 18;
+		} else {
+			return;
+		}
+		var before = scroller.scrollTop;
+		scroller.scrollTop = before + delta;
+		var actual = scroller.scrollTop - before;
+		if (!actual) {
+			return;
+		}
+		current.snapshot.forEach(function (entry) {
+			entry.rect.top -= actual;
+			entry.rect.bottom -= actual;
+		});
+		current.bounds.top -= actual;
+		current.bounds.bottom -= actual;
+		dragRefreshInsertion(current, event.clientX, event.clientY);
+	}
+
+	function armDrag(current) {
+		if (dragState !== current || current.phase !== "pending") {
+			return;
+		}
+		if (
+			isSpectate() ||
+			state.filter.trim() ||
+			!current.tile.parentNode
+		) {
+			cancelPendingDrag();
+			return;
+		}
+		var tile = current.tile;
+		var tiles = dragSegmentTiles(tile);
+		if (tiles.indexOf(tile) < 0) {
+			cancelPendingDrag();
+			return;
+		}
+		var rect = tile.getBoundingClientRect();
+		current.phase = "armed";
+		current.tiles = tiles;
+		current.snapshot = dragSnapshotRects(tiles);
+		current.originalNames = tiles.map(function (entry) {
+			return entry.getAttribute("data-action");
+		});
+		current.bounds = {
+			left: rect.left,
+			top: rect.top,
+			right: rect.right,
+			bottom: rect.bottom
+		};
+		current.snapshot.forEach(function (entry) {
+			current.bounds.left = Math.min(
+				current.bounds.left,
+				entry.rect.left
+			);
+			current.bounds.top = Math.min(
+				current.bounds.top,
+				entry.rect.top
+			);
+			current.bounds.right = Math.max(
+				current.bounds.right,
+				entry.rect.right
+			);
+			current.bounds.bottom = Math.max(
+				current.bounds.bottom,
+				entry.rect.bottom
+			);
+		});
+		current.armX = current.lastX;
+		current.armY = current.lastY;
+		current.valid = true;
+		current.insertIndex = tiles.indexOf(tile);
+		var placeholder = document.createElement("div");
+		placeholder.className = "action drag-placeholder";
+		placeholder.setAttribute("aria-hidden", "true");
+		placeholder.style.height = rect.height + "px";
+		current.placeholder = placeholder;
+		els.grid.insertBefore(placeholder, tile);
+		document.body.appendChild(tile);
+		tile.classList.add("dragging-tile");
+		tile.style.position = "fixed";
+		tile.style.left = rect.left + "px";
+		tile.style.top = rect.top + "px";
+		tile.style.width = rect.width + "px";
+		tile.style.height = rect.height + "px";
+		tile.style.margin = "0";
+		tile.style.zIndex = "1000";
+		els.grid.classList.add("drag-active");
+		try {
+			tile.setPointerCapture(current.pointerId);
+		} catch (err) {}
+		if (navigator.vibrate) {
+			try {
+				navigator.vibrate(10);
+			} catch (err) {}
+		}
+		dragPositionPlaceholder(current);
+	}
+
+	function commitGroupDrag(name, withoutNames, insertIndex) {
+		var index = -1;
+		var action = null;
+		for (var i = 0; i < state.actions.length; i++) {
+			if (state.actions[i].name === name) {
+				index = i;
+				action = state.actions[i];
+				break;
+			}
+		}
+		if (!action) {
+			return;
+		}
+		state.actions.splice(index, 1);
+		function findIndex(targetName) {
+			for (var j = 0; j < state.actions.length; j++) {
+				if (state.actions[j].name === targetName) {
+					return j;
+				}
+			}
+			return -1;
+		}
+		if (insertIndex < withoutNames.length) {
+			var beforeIndex = findIndex(withoutNames[insertIndex]);
+			state.actions.splice(
+				beforeIndex < 0 ? state.actions.length : beforeIndex,
+				0,
+				action
+			);
+		} else if (withoutNames.length) {
+			var afterIndex = findIndex(
+				withoutNames[withoutNames.length - 1]
+			);
+			state.actions.splice(
+				afterIndex < 0
+					? state.actions.length
+					: afterIndex + 1,
+				0,
+				action
+			);
+		} else {
+			state.actions.splice(index, 0, action);
+		}
+	}
+
+	function commitPinnedDrag(newVisibleNames) {
+		var slots = [];
+		for (
+			var i = 0;
+			i < state.layout.pinned.length && slots.length < 6;
+			i++
+		) {
+			var name = state.layout.pinned[i];
+			if (findAction(name) && !isHidden(name)) {
+				slots.push(i);
+			}
+		}
+		if (!slots.length) {
+			// Rendered pinned tiles came from the fallback defaults,
+			// which are not in layout.pinned yet: materialise them.
+			state.layout.pinned = newVisibleNames.slice();
+			return;
+		}
+		slots.forEach(function (slot, order) {
+			if (order < newVisibleNames.length) {
+				state.layout.pinned[slot] = newVisibleNames[order];
+			}
+		});
+	}
+
+	function finishDragDrop(current) {
+		var name = current.name;
+		var kind = current.kind;
+		var withoutNames = current.snapshot
+			.filter(function (entry) {
+				return entry.tile !== current.tile;
+			})
+			.map(function (entry) {
+				return entry.name;
+			});
+		var newNames = withoutNames.slice();
+		if (current.valid) {
+			newNames.splice(current.insertIndex, 0, name);
+		}
+		var unchanged =
+			!current.valid ||
+			newNames.join("\n") === current.originalNames.join("\n");
+		dragState = null;
+		dragCleanupDom(current);
+		suppressDragClick();
+		if (unchanged) {
+			renderGrid();
+			return;
+		}
+		try {
+			if (kind === "pinned") {
+				commitPinnedDrag(newNames);
+			} else {
+				commitGroupDrag(name, withoutNames, current.insertIndex);
+			}
+		} catch (err) {
+			renderGrid();
+			return;
+		}
+		saveLayout();
+	}
+
+	els.grid.addEventListener("pointerdown", function (event) {
+		if (dragState) {
+			return;
+		}
+		if (event.pointerType === "mouse" && event.button !== 0) {
+			return;
+		}
+		var tile = dragTileFromEvent(event);
+		if (!tile || isSpectate() || state.filter.trim()) {
+			return;
+		}
+		if (state.group === "Admin") {
+			return;
+		}
+		var name = tile.getAttribute("data-action");
+		if (!name || name.charAt(0) === "@" || !findAction(name)) {
+			return;
+		}
+		dragState = {
+			phase: "pending",
+			pointerId: event.pointerId,
+			tile: tile,
+			name: name,
+			kind: tile.getAttribute("data-drag-kind"),
+			startX: event.clientX,
+			startY: event.clientY,
+			lastX: event.clientX,
+			lastY: event.clientY,
+			timer: null,
+			placeholder: null,
+			tiles: [],
+			snapshot: [],
+			originalNames: [],
+			bounds: null,
+			valid: true,
+			insertIndex: 0,
+			armX: 0,
+			armY: 0
+		};
+		var current = dragState;
+		current.timer = setTimeout(function () {
+			armDrag(current);
+		}, DRAG_HOLD_MS);
+	});
+	document.addEventListener("pointermove", function (event) {
+		var current = dragState;
+		if (!current || event.pointerId !== current.pointerId) {
+			return;
+		}
+		current.lastX = event.clientX;
+		current.lastY = event.clientY;
+		if (current.phase === "pending") {
+			if (
+				Math.abs(event.clientX - current.startX) >
+					DRAG_MOVE_TOLERANCE ||
+				Math.abs(event.clientY - current.startY) >
+					DRAG_MOVE_TOLERANCE
+			) {
+				cancelPendingDrag();
+			}
+			return;
+		}
+		current.tile.style.transform =
+			"translate(" +
+			(event.clientX - current.armX) +
+			"px," +
+			(event.clientY - current.armY) +
+			"px) scale(1.05)";
+		dragRefreshInsertion(current, event.clientX, event.clientY);
+		dragAutoScroll(current, event);
+	});
+	document.addEventListener("pointerup", function (event) {
+		var current = dragState;
+		if (!current || event.pointerId !== current.pointerId) {
+			return;
+		}
+		if (current.phase === "pending") {
+			cancelPendingDrag();
+			return;
+		}
+		event.preventDefault();
+		finishDragDrop(current);
+	});
+	document.addEventListener("pointercancel", function (event) {
+		var current = dragState;
+		if (!current || event.pointerId !== current.pointerId) {
+			return;
+		}
+		if (current.phase === "pending") {
+			cancelPendingDrag();
+		} else {
+			cancelArmedDrag();
+		}
+	});
+	document.addEventListener("keydown", function (event) {
+		if (event.key !== "Escape" || !dragState) {
+			return;
+		}
+		if (dragState.phase === "pending") {
+			cancelPendingDrag();
+		} else {
+			cancelArmedDrag();
+		}
+	});
+	// Once armed, a touchmove must not become a page scroll (the
+	// browser otherwise takes the gesture over and fires pointercancel).
+	document.addEventListener(
+		"touchmove",
+		function (event) {
+			if (dragState && dragState.phase === "armed") {
+				event.preventDefault();
+			}
+		},
+		{ passive: false }
+	);
+
 	function sectionActions(group) {
 		return state.actions.filter(function (action) {
 			return (
@@ -3392,6 +4609,7 @@
 				!isPinned(action.name) &&
 				!isDangerAction(action.name) &&
 				!isBrightnessStep(action.name) &&
+				!isVolumeSet(action.name) &&
 				(state.showAll || !isMenuAction(action.name))
 			);
 		});
@@ -3415,17 +4633,24 @@
 	// One section per page: a straight tile grid for the group, like the
 	// other sections. Dangerous actions get their own Admin section.
 	function renderGroupPage(group) {
-		function appendTiles(list) {
+		// segmentKey null = not draggable (Admin). Otherwise the key is
+		// the subgroup heading the tiles sit under ("" for a flat group
+		// or the trailing no-subgroup run), so drag stays in-segment.
+		function appendTiles(list, segmentKey) {
 			list.forEach(function (action) {
-				els.grid.appendChild(
-					buildActionTile(action, false, false)
-				);
+				var tile = buildActionTile(action, false, false);
+				if (segmentKey !== null && segmentKey !== undefined) {
+					tile.setAttribute("data-drag-kind", "group");
+					tile.setAttribute("data-drag-group", group);
+					tile.setAttribute("data-drag-sub", segmentKey);
+				}
+				els.grid.appendChild(tile);
 			});
 		}
 
 		if (group === "Admin") {
 			var danger = dangerActions();
-			appendTiles(danger);
+			appendTiles(danger, null);
 			if (!danger.length) {
 				els.grid.appendChild(
 					makeNode("p", "empty", "No admin actions here.")
@@ -3438,6 +4663,19 @@
 
 		if (group === "Media") {
 			els.grid.appendChild(renderNowCard(state.nowPlaying));
+			if (findAction("volume_set")) {
+				var volTile = makePlainTile(
+					"\uD83D\uDD0A",
+					"Volume",
+					"Presets and slider",
+					"Media",
+					function () {
+						openVolume();
+					}
+				);
+				volTile.setAttribute("data-action", "@volume");
+				els.grid.appendChild(volTile);
+			}
 		}
 
 		// One Brightness tile replaces the up/down pair.
@@ -3490,13 +4728,13 @@
 				els.grid.appendChild(
 					makeNode("div", "group-sub", sub)
 				);
-				appendTiles(list);
+				appendTiles(list, sub);
 			});
 			if (grouped[""] && grouped[""].length) {
-				appendTiles(grouped[""]);
+				appendTiles(grouped[""], "");
 			}
 		} else {
-			appendTiles(actions);
+			appendTiles(actions, "");
 		}
 
 		if (group === "Send to Mac") {
@@ -3557,6 +4795,7 @@
 			if (
 				isHidden(action.name) ||
 				isBrightnessStep(action.name) ||
+				isVolumeSet(action.name) ||
 				(!isGroupVisible(action.group) && !isPinned(action.name))
 			) {
 				return false;
@@ -3626,9 +4865,9 @@
 		els.grid.appendChild(pinnedHead);
 		if (state.view.quick) {
 			pinnedHomeActions().forEach(function (action) {
-				els.grid.appendChild(
-					buildActionTile(action, true, false)
-				);
+				var tile = buildActionTile(action, true, false);
+				tile.setAttribute("data-drag-kind", "pinned");
+				els.grid.appendChild(tile);
 			});
 		}
 
@@ -4248,40 +5487,261 @@
 		}
 	}
 
+	// Shared debounced volume_set sender for the playback popup volume
+	// bar and the Volume sheet: input events call send() (200ms
+	// debounce), release calls flush() for the final value. Latest
+	// value always wins while a send is in flight — never dropped,
+	// never one request per pixel. Sends go through executeAction.
+	function createVolumeSender() {
+		var timer = null;
+		var inFlight = false;
+		var pending = null;
+		var lastSent = null;
+		var externalDrift = false;
+		function pump() {
+			if (inFlight || pending === null) {
+				return;
+			}
+			if (pending === lastSent && !externalDrift) {
+				pending = null;
+				return;
+			}
+			externalDrift = false;
+			if (isSpectate()) {
+				pending = null;
+				return;
+			}
+			var action = findAction("volume_set");
+			if (!action) {
+				pending = null;
+				return;
+			}
+			var value = pending;
+			pending = null;
+			if (timer) {
+				clearTimeout(timer);
+				timer = null;
+			}
+			inFlight = true;
+			lastSent = value;
+			executeAction(action, String(value), null, {
+				quiet: true,
+				keepBusy: false
+			}).then(function (ok) {
+				inFlight = false;
+				if (!ok) {
+					lastSent = null;
+				}
+				pump();
+			});
+		}
+		return {
+			send: function (value) {
+				pending = value;
+				if (timer) {
+					clearTimeout(timer);
+				}
+				timer = setTimeout(pump, 200);
+			},
+			flush: function () {
+				if (timer) {
+					clearTimeout(timer);
+					timer = null;
+				}
+				pump();
+			},
+			seed: function (value) {
+				lastSent = value;
+				pending = null;
+				externalDrift = false;
+				if (timer) {
+					clearTimeout(timer);
+					timer = null;
+				}
+			},
+			noteExternal: function (value) {
+				if (value !== lastSent) {
+					externalDrift = true;
+				}
+			}
+		};
+	}
+
+	function currentVolumePercent() {
+		var status = state.status || {};
+		if (typeof status.volume === "number") {
+			return Math.max(0, Math.min(100, status.volume));
+		}
+		var action = findAction("volume_set");
+		var range =
+			action && action.input ? action.input.range : null;
+		if (range && typeof range.value === "number") {
+			return Math.max(0, Math.min(100, range.value));
+		}
+		return 50;
+	}
+
+	// Dedicated Volume sheet (mirrors the Brightness sheet): presets +
+	// live slider seeded from the real volume, Mute toggle. Shares the
+	// debounced volume_set sender with the playback popup.
+	var volumeSender = createVolumeSender();
+	var volumeSliderActive = false;
+	var volumeSheetPollTimer = null;
+
+	function updateVolumeMuteButton() {
+		var action = findAction("volume_mute");
+		els.volumeMute.hidden = !action;
+		if (!action) {
+			return;
+		}
+		var status = state.status || {};
+		var muted = status.muted === true;
+		els.volumeMute.textContent = muted
+			? "\uD83D\uDD0A Unmute"
+			: "\uD83D\uDD07 Mute";
+		els.volumeMute.setAttribute(
+			"aria-pressed",
+			muted ? "true" : "false"
+		);
+	}
+
+	function refreshVolumeSheetFromStatus() {
+		if (els.volumeModal.hidden) {
+			return;
+		}
+		updateVolumeMuteButton();
+		var status = state.status || {};
+		if (typeof status.volume !== "number") {
+			return;
+		}
+		var value = Math.max(0, Math.min(100, status.volume));
+		if (volumeSliderActive) {
+			volumeSender.noteExternal(value);
+			return;
+		}
+		els.volumeRange.value = String(value);
+		els.volumeValue.textContent = value + "%";
+		volumeSender.seed(value);
+	}
+
+	function stopVolumeSheetPoll() {
+		if (volumeSheetPollTimer) {
+			clearInterval(volumeSheetPollTimer);
+			volumeSheetPollTimer = null;
+		}
+	}
+
+	function openVolume() {
+		if (!findAction("volume_set")) {
+			return;
+		}
+		var seed = currentVolumePercent();
+		els.volumeRange.value = String(seed);
+		els.volumeValue.textContent = seed + "%";
+		volumeSender.seed(seed);
+		updateVolumeMuteButton();
+		volumeSliderActive = false;
+		els.volumeModal.hidden = false;
+		pollStatus();
+		stopVolumeSheetPoll();
+		volumeSheetPollTimer = setInterval(function () {
+			if (els.volumeModal.hidden) {
+				stopVolumeSheetPoll();
+				return;
+			}
+			pollStatus();
+		}, 2000);
+	}
+
+	function closeVolume() {
+		stopVolumeSheetPoll();
+		volumeSliderActive = false;
+		els.volumeModal.hidden = true;
+		volumeSender.flush();
+	}
+
+	var playerVolumeSender = createVolumeSender();
+	var playerVolumeActive = false;
+	var playerPlayPauseButton = null;
+
+	function refreshPlayerPlayPauseIcon() {
+		if (!playerPlayPauseButton || els.playerModal.hidden) {
+			return;
+		}
+		var now = state.nowPlaying || {};
+		playerPlayPauseButton.textContent = now.playing
+			? "\u23f8"
+			: "\u25b6";
+	}
+
+	function refreshPlayerVolumeFromStatus() {
+		if (
+			els.playerModal.hidden ||
+			!els.playerVolumeRow ||
+			els.playerVolumeRow.hidden
+		) {
+			return;
+		}
+		var status = state.status || {};
+		if (typeof status.volume !== "number") {
+			return;
+		}
+		var value = Math.max(0, Math.min(100, status.volume));
+		if (playerVolumeActive) {
+			playerVolumeSender.noteExternal(value);
+			return;
+		}
+		els.playerVolume.value = String(value);
+		els.playerVolumeValue.textContent = value + "%";
+		playerVolumeSender.seed(value);
+	}
+
 	function openPlayerControls() {
 		clear(els.playerList);
-		var data = state.nowPlaying || {};
-		els.playerTrack.textContent = data.playing
-			? [
-					data.title || "Playing",
-					data.artist,
-					data.source
-				]
-					.filter(Boolean)
-					.join(" \u00b7 ")
-			: "Nothing playing right now.";
+		playerPlayPauseButton = null;
+		playerVolumeActive = false;
+		var now = state.nowPlaying || {};
 		[
-			["play_pause", "primary"],
-			["next_track", "ghost"],
-			["previous_track", "ghost"]
+			["previous_track", "ghost", "\u23ee"],
+			["play_pause", "primary", now.playing ? "\u23f8" : "\u25b6"],
+			["next_track", "ghost", "\u23ed"]
 		].forEach(function (entry) {
 			var action = findAction(entry[0]);
 			if (!action) {
 				return;
 			}
-			var button = pageButton(
-				action.icon + " " + action.label,
-				entry[1],
-				function () {
-					runAction(action, this);
-				}
+			var button = makeNode(
+				"button",
+				"btn " + entry[1] + " player-btn",
+				entry[2]
 			);
+			button.type = "button";
+			button.title = action.label;
+			button.setAttribute("aria-label", action.label);
+			if (entry[0] === "play_pause") {
+				playerPlayPauseButton = button;
+			}
+			button.addEventListener("click", function () {
+				runAction(action, button);
+			});
 			els.playerList.appendChild(button);
 		});
+		var volumeAction = findAction("volume_set");
+		els.playerVolumeRow.hidden = !volumeAction;
+		if (volumeAction) {
+			var seed = currentVolumePercent();
+			els.playerVolume.value = String(seed);
+			els.playerVolumeValue.textContent = seed + "%";
+			playerVolumeSender.seed(seed);
+		}
 		els.playerModal.hidden = false;
+		// Refresh the glyph from a fresh poll (the card behind the
+		// popup may be showing a state from a few seconds ago).
+		pollNowPlaying();
 	}
 
 	function closePlayerControls() {
+		playerVolumeActive = false;
 		els.playerModal.hidden = true;
 	}
 
@@ -4358,6 +5818,7 @@
 		try {
 			var data = await api("/now-playing");
 			state.nowPlaying = data;
+			refreshPlayerPlayPauseIcon();
 			var old = document.getElementById("nowCard");
 			if (old && old.parentNode) {
 				old.parentNode.replaceChild(
@@ -4382,7 +5843,7 @@
 		if (volume) {
 			buttons.push(
 				pageButton("Set volume", "primary", function () {
-					runAction(volume, this);
+					openVolume();
 				})
 			);
 		}
@@ -5753,8 +7214,8 @@
 			"Tap i on any tile for notes, favorites, and hiding.",
 			"Use More for Scenes, Backup, and the other panels. Settings holds rare actions, devices, apps, scripts, and themes. The Help button opens this popup.",
 			"Send note is a normal notification; Force note shows a dialog even during Do Not Disturb.",
-			"Use Settings > Arrange buttons to pin any buttons to Home. There is no pin limit.",
-			"Use Settings > Customize view on each phone to show only pinned buttons and status, or hide groups like Apps, System, and Media.",
+			"Hold any button, then drag to move it. Use Settings > Arrange buttons to pin any buttons to Home or reorder with the arrows; there is no pin limit.",
+			"Use Settings > Customize view on each phone to show only pinned buttons and status, hide groups like Apps, System, and Media, or turn button descriptions on or off. Tap a status chip at the top to open its sheet (volume, battery, playback, system stats).",
 			"Home shows the clock and quick buttons. Scenes can be built on the phone; Stats shows your most-used buttons. Backup keeps a private copy on the Mac after every change and can restore a deleted item.",
 			"Add a shortcut: iPhone Safari Share > Add to Home Screen, or Android Chrome menu > Install app. It opens full-screen and keeps you signed in."
 		].forEach(function (text) {
@@ -6645,6 +8106,133 @@
 		return bytesToBase64(bigIntToBytes(cipher, size));
 	}
 
+	// Post-dialog execution shared by runAction and the live volume
+	// sliders. Same payload, spectate block and error handling as the
+	// dialog path; options.quiet (debounced volume sends) drops the
+	// per-send status/dialogue so sliding does not spam modals, and
+	// options.keepBusy === false leaves state.busy to the caller so
+	// rapid sends are not dropped by runAction's busy gate.
+	async function executeAction(action, text, button, options) {
+		options = options || {};
+		var quiet = !!options.quiet;
+		var keepBusy = options.keepBusy !== false;
+		if (blockedBySpectate()) {
+			return false;
+		}
+		var body = { text: text };
+		if (
+			action.input &&
+			action.input.secret &&
+			text !== null
+		) {
+			try {
+				body.text = encryptSecret(text);
+				body.enc = SECRET_SCHEME;
+			} catch (err) {
+				setStatus("err", err.message);
+				return false;
+			}
+		}
+
+		if (keepBusy) {
+			state.busy = true;
+		}
+		if (button) {
+			button.classList.add("busy");
+			button.setAttribute("aria-busy", "true");
+		}
+		if (!quiet) {
+			setStatus("busy", action.label + "...");
+		}
+
+		try {
+			var data = await api(
+				"/action/" + encodeURIComponent(action.name),
+				{
+					method: "POST",
+					body: JSON.stringify(body)
+				}
+			);
+			if (data.ok) {
+				flashTileDone(button);
+				if (!quiet) {
+					setStatus(
+						"ok",
+						action.label + " - " + (data.message || "Done")
+					);
+				}
+				pollStatus();
+				if (action.name === "screenshot" && !quiet) {
+					openScreenshotOptions();
+					return true;
+				}
+				if (data.output && !quiet) {
+					var outputMessage = "";
+					if (action.name === "clipboard_get") {
+						outputMessage =
+							"This is the raw Mac clipboard. It can contain passwords, 2FA codes, or private text. The activity log records which device read it.";
+					}
+					openDialog({
+						title: action.label,
+						message: outputMessage,
+						output: data.output,
+						ok: "Done",
+						cancel: false
+					});
+				}
+				return true;
+			}
+			setStatus(
+				"err",
+				action.label + " - " + (data.message || "Failed")
+			);
+			if (!quiet) {
+				var msg = data.message || "The action failed.";
+				if (
+					typeof msg === "string" &&
+					msg.indexOf("Server tab") === -1 &&
+					msg.toLowerCase().indexOf("server log") !== -1
+				) {
+					msg += " Open MacSide → Server tab → Server output.";
+				}
+				openDialog({
+					title: action.label,
+					message: msg,
+					ok: "OK",
+					cancel: false
+				});
+			}
+			return false;
+		} catch (err) {
+			if (err.status === 401) {
+				forgetToken();
+				els.tokenInput.value = "";
+				showLock(
+					"That token was not accepted. Check the Terminal on your Mac."
+				);
+				return false;
+			}
+			setStatus("err", err.message || "Failed");
+			if (!quiet) {
+				openDialog({
+					title: "Could not run " + action.label,
+					message: err.message || "Failed",
+					ok: "OK",
+					cancel: false
+				});
+			}
+			return false;
+		} finally {
+			if (keepBusy) {
+				state.busy = false;
+			}
+			if (button) {
+				button.classList.remove("busy");
+				button.removeAttribute("aria-busy");
+			}
+		}
+	}
+
 	async function runAction(action, button) {
 		if (blockedBySpectate()) {
 			return;
@@ -6697,100 +8285,7 @@
 			text = value;
 		}
 
-		var body = { text: text };
-		if (
-			action.input &&
-			action.input.secret &&
-			text !== null
-		) {
-			try {
-				body.text = encryptSecret(text);
-				body.enc = SECRET_SCHEME;
-			} catch (err) {
-				setStatus("err", err.message);
-				return;
-			}
-		}
-
-		state.busy = true;
-		button.classList.add("busy");
-		button.setAttribute("aria-busy", "true");
-		setStatus("busy", action.label + "...");
-
-		try {
-			var data = await api(
-				"/action/" + encodeURIComponent(action.name),
-				{
-					method: "POST",
-					body: JSON.stringify(body)
-				}
-			);
-			if (data.ok) {
-				flashTileDone(button);
-				setStatus(
-					"ok",
-					action.label + " - " + (data.message || "Done")
-				);
-				pollStatus();
-				if (action.name === "screenshot") {
-					openScreenshotOptions();
-					return;
-				}
-				if (data.output) {
-					var outputMessage = "";
-					if (action.name === "clipboard_get") {
-						outputMessage =
-							"This is the raw Mac clipboard. It can contain passwords, 2FA codes, or private text. The activity log records which device read it.";
-					}
-					openDialog({
-						title: action.label,
-						message: outputMessage,
-						output: data.output,
-						ok: "Done",
-						cancel: false
-					});
-				}
-			} else {
-				setStatus(
-					"err",
-					action.label + " - " + (data.message || "Failed")
-				);
-				var msg = data.message || "The action failed.";
-				if (
-					typeof msg === "string" &&
-					msg.indexOf("Server tab") === -1 &&
-					msg.toLowerCase().indexOf("server log") !== -1
-				) {
-					msg += " Open MacSide → Server tab → Server output.";
-				}
-				openDialog({
-					title: action.label,
-					message: msg,
-					ok: "OK",
-					cancel: false
-				});
-			}
-		} catch (err) {
-			if (err.status === 401) {
-				forgetToken();
-				els.tokenInput.value = "";
-				showLock(
-					"That token was not accepted. Check the Terminal on your Mac."
-				);
-				return;
-			}
-			setStatus("err", err.message || "Failed");
-			openDialog({
-				title: "Could not run " + action.label,
-				message: err.message || "Failed",
-				ok: "OK",
-				cancel: false
-			});
-		} finally {
-			state.busy = false;
-			button.classList.remove("busy");
-			button.removeAttribute("aria-busy");
-		}
+		return executeAction(action, text, button);
 	}
 
 	// ---- Button arrangement ------------------------------------------------
@@ -7028,6 +8523,53 @@
 		setViewFlag("status", !state.view.status);
 	});
 	els.viewDensity.addEventListener("click", toggleDensity);
+	els.viewDescriptions.addEventListener("click", function () {
+		setViewFlag("descriptions", !state.view.descriptions);
+	});
+	els.statusStrip.addEventListener("click", function (event) {
+		var chip =
+			event.target && event.target.closest
+				? event.target.closest("[data-chip]")
+				: null;
+		if (!chip) {
+			return;
+		}
+		var id = chip.getAttribute("data-chip");
+		if (id === "vol") {
+			openVolume();
+		} else if (id === "battery") {
+			openBattery();
+		} else if (id === "now") {
+			openPlayerControls();
+		} else if (id === "output") {
+			var outputAction = findAction("audio_output_select");
+			if (outputAction) {
+				runAction(outputAction, chip);
+			}
+		} else if (id === "sys") {
+			openSysSheet();
+		} else {
+			openChipInfo(id);
+		}
+	});
+	els.batteryClose.addEventListener("click", closeBattery);
+	els.batteryModal.addEventListener("click", function (event) {
+		if (event.target === els.batteryModal) {
+			closeBattery();
+		}
+	});
+	els.sysClose.addEventListener("click", closeSysSheet);
+	els.sysModal.addEventListener("click", function (event) {
+		if (event.target === els.sysModal) {
+			closeSysSheet();
+		}
+	});
+	els.chipInfoClose.addEventListener("click", closeChipInfo);
+	els.chipInfoModal.addEventListener("click", function (event) {
+		if (event.target === els.chipInfoModal) {
+			closeChipInfo();
+		}
+	});
 	els.viewAll.addEventListener("click", showAllGroups);
 	els.viewClose.addEventListener("click", closeView);
 	els.viewModal.addEventListener("click", function (event) {
@@ -7035,11 +8577,33 @@
 			closeView();
 		}
 	});
-	els.playerClose.addEventListener("click", closePlayerControls);
 	els.playerModal.addEventListener("click", function (event) {
 		if (event.target === els.playerModal) {
 			closePlayerControls();
 		}
+	});
+	els.playerVolume.addEventListener("input", function () {
+		var value = parseInt(els.playerVolume.value, 10) || 0;
+		els.playerVolumeValue.textContent = value + "%";
+		playerVolumeSender.send(value);
+	});
+	els.playerVolume.addEventListener("change", function () {
+		playerVolumeSender.flush();
+	});
+	els.playerVolume.addEventListener("pointerdown", function () {
+		playerVolumeActive = true;
+	});
+	els.playerVolume.addEventListener("focus", function () {
+		playerVolumeActive = true;
+	});
+	els.playerVolume.addEventListener("blur", function () {
+		playerVolumeActive = false;
+	});
+	document.addEventListener("pointerup", function () {
+		playerVolumeActive = false;
+	});
+	document.addEventListener("pointercancel", function () {
+		playerVolumeActive = false;
 	});
 	els.outputPickerClose.addEventListener("click", function () {
 		closeOutputPicker(null);
@@ -7206,13 +8770,77 @@
 			});
 		});
 	els.brightnessRange.addEventListener("input", function () {
-		els.brightnessValue.textContent =
-			els.brightnessRange.value + "%";
+		var percent = clampPercent(els.brightnessRange.value);
+		els.brightnessValue.textContent = percent + "%";
+		if (!isSpectate()) {
+			queueBrightness(percent);
+		}
 	});
 	els.brightnessRange.addEventListener("change", function () {
-		setBrightness(
-			parseInt(els.brightnessRange.value, 10) || 0
-		);
+		setBrightness(clampPercent(els.brightnessRange.value));
+	});
+	els.brightnessRange.addEventListener("pointerdown", function () {
+		brightnessSliderActive = true;
+	});
+	els.brightnessRange.addEventListener("focus", function () {
+		brightnessSliderActive = true;
+	});
+	els.brightnessRange.addEventListener("blur", function () {
+		brightnessSliderActive = false;
+	});
+	document.addEventListener("pointerup", function () {
+		brightnessSliderActive = false;
+	});
+	document.addEventListener("pointercancel", function () {
+		brightnessSliderActive = false;
+	});
+	els.volumeClose.addEventListener("click", closeVolume);
+	els.volumeModal.addEventListener("click", function (event) {
+		if (event.target === els.volumeModal) {
+			closeVolume();
+		}
+	});
+	els.volumeModal
+		.querySelectorAll(".volume-preset")
+		.forEach(function (button) {
+			button.addEventListener("click", function () {
+				if (blockedBySpectate()) {
+					return;
+				}
+				var value = clampPercent(
+					button.getAttribute("data-volume")
+				);
+				els.volumeRange.value = String(value);
+				els.volumeValue.textContent = value + "%";
+				volumeSender.send(value);
+				volumeSender.flush();
+			});
+		});
+	els.volumeRange.addEventListener("input", function () {
+		var value = clampPercent(els.volumeRange.value);
+		els.volumeValue.textContent = value + "%";
+		volumeSender.send(value);
+	});
+	els.volumeRange.addEventListener("change", function () {
+		volumeSender.flush();
+	});
+	els.volumeRange.addEventListener("pointerdown", function () {
+		volumeSliderActive = true;
+	});
+	els.volumeRange.addEventListener("focus", function () {
+		volumeSliderActive = true;
+	});
+	els.volumeRange.addEventListener("blur", function () {
+		volumeSliderActive = false;
+	});
+	document.addEventListener("pointerup", function () {
+		volumeSliderActive = false;
+	});
+	els.volumeMute.addEventListener("click", function () {
+		var action = findAction("volume_mute");
+		if (action) {
+			runAction(action, els.volumeMute);
+		}
 	});
 	els.themeBtn.addEventListener("click", openThemePicker);
 	els.themeClose.addEventListener("click", closeThemePicker);
@@ -7412,6 +9040,26 @@
 		if (!els.brightnessModal.hidden && event.key === "Escape") {
 			event.preventDefault();
 			closeBrightness();
+			return;
+		}
+		if (!els.volumeModal.hidden && event.key === "Escape") {
+			event.preventDefault();
+			closeVolume();
+			return;
+		}
+		if (!els.batteryModal.hidden && event.key === "Escape") {
+			event.preventDefault();
+			closeBattery();
+			return;
+		}
+		if (!els.sysModal.hidden && event.key === "Escape") {
+			event.preventDefault();
+			closeSysSheet();
+			return;
+		}
+		if (!els.chipInfoModal.hidden && event.key === "Escape") {
+			event.preventDefault();
+			closeChipInfo();
 			return;
 		}
 		if (!els.playerModal.hidden && event.key === "Escape") {
