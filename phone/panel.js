@@ -854,14 +854,25 @@
 		}
 		brightnessInFlight = true;
 		brightnessLastSent = percent;
+		if (brightnessApiAvailable === false) {
+			// Known-unavailable API: skip the direct attempt and
+			// go straight to the key-step fallback.
+			fallbackSetBrightness(percent).then(function () {
+				brightnessInFlight = false;
+				pumpBrightness();
+			});
+			return;
+		}
 		directSetBrightness(percent).then(function (ok) {
 			brightnessInFlight = false;
 			if (!ok) {
 				brightnessLastSent = null;
 				// Direct set failed once for this request: fall
 				// back to the key-step delta for it, seeded from
-				// the last tracked level.
-				fallbackSetBrightness(percent);
+				// the last tracked level, then pump any newer
+				// pending value.
+				fallbackSetBrightness(percent).then(pumpBrightness);
+				return;
 			}
 			pumpBrightness();
 		});
